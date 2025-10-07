@@ -1,0 +1,766 @@
+import { useState, useMemo } from 'react'
+import PropTypes from 'prop-types'
+import {
+  Box,
+  Typography,
+  Button,
+  Chip,
+  IconButton,
+  Menu,
+  MenuItem,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Paper,
+  Tooltip,
+  TablePagination,
+  FormControl,
+  InputLabel,
+  Select,
+  Grid,
+  InputAdornment
+} from '@mui/material'
+import {
+  MoreVert as MoreVertIcon,
+  Queue as QueueIcon,
+  Edit as EditIcon,
+  Delete as DeleteIcon,
+  Search as SearchIcon,
+  Clear as ClearIcon
+} from '@mui/icons-material'
+
+const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
+  const [anchorEl, setAnchorEl] = useState(null)
+  const [selectedTicket, setSelectedTicket] = useState(null)
+  const [editDialog, setEditDialog] = useState(false)
+  const [editForm, setEditForm] = useState({
+    title: '',
+    description: '',
+    status: 1
+  })
+
+  // Estados para búsqueda, filtrado y paginación
+  const [searchText, setSearchText] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [priorityFilter, setPriorityFilter] = useState('')
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(10)
+
+  // Función para filtrar y buscar tickets
+  const filteredTickets = useMemo(() => {
+    let filtered = tickets.filter((ticket) => {
+      const matchesSearch =
+        ticket.title.toLowerCase().includes(searchText.toLowerCase()) ||
+        ticket.description?.toLowerCase().includes(searchText.toLowerCase()) ||
+        ticket.ticket?.toString().includes(searchText)
+
+      const matchesStatus = statusFilter === '' || ticket.status.toString() === statusFilter
+      const matchesPriority =
+        priorityFilter === '' || ticket.priority?.toString() === priorityFilter
+
+      return matchesSearch && matchesStatus && matchesPriority
+    })
+
+    return filtered
+  }, [tickets, searchText, statusFilter, priorityFilter])
+
+  // Tickets para la página actual
+  const paginatedTickets = useMemo(() => {
+    const startIndex = page * rowsPerPage
+    return filteredTickets.slice(startIndex, startIndex + rowsPerPage)
+  }, [filteredTickets, page, rowsPerPage])
+
+  const handleChangePage = (event, newPage) => {
+    setPage(newPage)
+  }
+
+  const handleChangeRowsPerPage = (event) => {
+    setRowsPerPage(parseInt(event.target.value, 10))
+    setPage(0)
+  }
+
+  const handleClearSearch = () => {
+    setSearchText('')
+    setStatusFilter('')
+    setPriorityFilter('')
+    setPage(0)
+  }
+
+  const handleMenuOpen = (event, ticket) => {
+    setAnchorEl(event.currentTarget)
+    setSelectedTicket(ticket)
+  }
+
+  const handleMenuClose = () => {
+    setAnchorEl(null)
+    setSelectedTicket(null)
+  }
+
+  const handleAddToQueue = async () => {
+    if (!selectedTicket) return
+    try {
+      if (selectedTicket.status === 3) {
+        // Si el ticket está "Hecho", actualizar su estado a "Pendiente" antes de agregar a la cola
+        await window.api.updateTicketById(selectedTicket.id, { status: 1 })
+        await onRefresh()
+      }
+      await onAddToQueue(selectedTicket.id)
+    } catch (error) {
+      console.error('Error adding ticket to queue:', error)
+    }
+    handleMenuClose()
+  }
+
+  const handleEdit = () => {
+    setEditForm({
+      title: selectedTicket.title,
+      description: selectedTicket.description || '',
+      status: selectedTicket.status
+    })
+    setEditDialog(true)
+    handleMenuClose()
+  }
+
+  const handleSaveEdit = async () => {
+    try {
+      await window.api.updateTicket({
+        ...selectedTicket,
+        ...editForm
+      })
+      setEditDialog(false)
+      onRefresh()
+    } catch (error) {
+      console.error('Error updating ticket:', error)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!selectedTicket) return
+    try {
+      await window.api.deleteTicket(selectedTicket.id)
+      onRefresh()
+    } catch (error) {
+      console.error('Error deleting ticket:', error)
+    }
+    handleMenuClose()
+  }
+
+  // getStatusColor removido (estilizado custom aplicado en tabla)
+
+  const getStatusText = (status) => {
+    const statuses = {
+      1: 'Pendiente',
+      2: 'En Progreso',
+      3: 'Hecho',
+      4: 'En Espera',
+      5: 'Cancelado'
+    }
+    return statuses[status] || 'Desconocido'
+  }
+
+  const getPriorityText = (priority) => {
+    const priorities = {
+      1: 'Baja',
+      2: 'Media',
+      3: 'Alta',
+      4: 'Crítica'
+    }
+    return priorities[priority] || 'Sin prioridad'
+  }
+
+  // getPriorityColor removido (estilizado custom aplicado en tabla)
+
+  const anyFilterApplied = Boolean(searchText || statusFilter || priorityFilter)
+
+  return (
+    <Box sx={{ position: 'relative' }}>
+      <Typography
+        variant="h6"
+        mb={2}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          fontWeight: 600,
+          letterSpacing: '.5px',
+          background:
+            'linear-gradient(90deg,rgba(59,130,246,0.5),rgba(99,102,241,0.6),rgba(16,185,129,0.55))',
+          WebkitBackgroundClip: 'text',
+          color: 'transparent'
+        }}
+      >
+        Todos los Tickets
+        <Typography
+          component="span"
+          variant="caption"
+          sx={{
+            background: 'rgba(59,130,246,0.15)',
+            px: 1,
+            py: 0.3,
+            borderRadius: '6px',
+            fontWeight: 500,
+            color: 'rgba(255,255,255,0.8)',
+            letterSpacing: '.5px'
+          }}
+        >
+          {filteredTickets.length} / {tickets.length}
+        </Typography>
+      </Typography>
+
+      {/* Barra de búsqueda y filtros */}
+      <Paper
+        sx={{
+          p: 2.5,
+          mb: 2.5,
+          borderRadius: 3,
+          background: 'linear-gradient(145deg, rgba(30,35,42,0.85), rgba(22,25,29,0.9))',
+          border: '1px solid rgba(255,255,255,0.06)',
+          backdropFilter: 'blur(8px)',
+          boxShadow: '0 8px 32px -10px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.04)'
+        }}
+      >
+        <Grid
+          container
+          spacing={2}
+          alignItems="flex-start"
+          sx={{
+            '--col-gap': '16px'
+          }}
+        >
+          {/* Buscador principal */}
+          <Grid item xs={12} sm={8} md={5} lg={4}>
+            <TextField
+              fullWidth
+              size="small"
+              placeholder="Buscar por título, descripción o número..."
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon color="primary" />
+                  </InputAdornment>
+                ),
+                endAdornment: searchText && (
+                  <InputAdornment position="end">
+                    <IconButton size="small" onClick={() => setSearchText('')}>
+                      <ClearIcon />
+                    </IconButton>
+                  </InputAdornment>
+                )
+              }}
+              sx={{
+                '& .MuiOutlinedInput-root': {
+                  height: 52,
+                  borderRadius: '14px',
+                  fontSize: '.9rem',
+                  background: 'rgba(255,255,255,0.04)',
+                  transition: 'background .3s, box-shadow .3s',
+                  '&:hover': {
+                    background: 'rgba(255,255,255,0.07)'
+                  },
+                  '&.Mui-focused': {
+                    boxShadow: '0 0 0 2px rgba(59,130,246,0.35)'
+                  }
+                }
+              }}
+            />
+          </Grid>
+          {/* Filtro estado */}
+          <Grid item xs={6} sm={4} md={2.5} lg={2}>
+            <FormControl
+              fullWidth
+              size="medium"
+              sx={{
+                '& .MuiOutlinedInput-root': {
+                  height: 52,
+                  borderRadius: '14px',
+                  fontSize: '.85rem',
+                  background: 'rgba(255,255,255,0.04)',
+                  '&:hover': { background: 'rgba(255,255,255,0.07)' },
+                  '&.Mui-focused': { boxShadow: '0 0 0 2px rgba(99,102,241,0.35)' }
+                }
+              }}
+            >
+              <InputLabel>Estado</InputLabel>
+              <Select
+                value={statusFilter}
+                sx={{
+                  width: '100%',
+                  minWidth: 120
+                }}
+                label="Estado"
+                onChange={(e) => setStatusFilter(e.target.value)}
+                MenuProps={{
+                  PaperProps: {
+                    sx: {
+                      background: 'rgba(30,35,42,0.95)',
+                      backdropFilter: 'blur(6px)'
+                    }
+                  }
+                }}
+              >
+                <MenuItem value="">Todos</MenuItem>
+                <MenuItem value="1">Pendiente</MenuItem>
+                <MenuItem value="2">En Progreso</MenuItem>
+                <MenuItem value="3">Hecho</MenuItem>
+                <MenuItem value="4">En Espera</MenuItem>
+                <MenuItem value="5">Cancelado</MenuItem>
+              </Select>
+            </FormControl>
+          </Grid>
+          {/* Filtro prioridad */}
+          <Grid item xs={6} sm={4} md={2.5} lg={2}>
+            <FormControl
+              fullWidth
+              size="medium"
+              sx={{
+                width: '100%',
+                minWidth: 120,
+                '& .MuiOutlinedInput-root': {
+                  height: 52,
+                  borderRadius: '14px',
+                  fontSize: '.85rem',
+                  background: 'rgba(255,255,255,0.04)',
+                  '&:hover': { background: 'rgba(255,255,255,0.07)' },
+                  '&.Mui-focused': { boxShadow: '0 0 0 2px rgba(16,185,129,0.35)' }
+                }
+              }}
+            >
+              <InputLabel>Prioridad</InputLabel>
+              <Select
+                value={priorityFilter}
+                label="Prioridad"
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                MenuProps={{
+                  PaperProps: {
+                    sx: {
+                      background: 'rgba(30,35,42,0.95)',
+                      backdropFilter: 'blur(6px)'
+                    }
+                  }
+                }}
+              >
+                <MenuItem value="">Todas</MenuItem>
+                <MenuItem value="1">Baja</MenuItem>
+                <MenuItem value="2">Media</MenuItem>
+                <MenuItem value="3">Alta</MenuItem>
+                <MenuItem value="4">Crítica</MenuItem>
+              </Select>
+            </FormControl>
+          </Grid>
+          {/* Botón limpiar */}
+          <Grid item xs={12} sm={4} md={2} lg={2} sx={{ display: 'flex', alignItems: 'stretch' }}>
+            <Button
+              fullWidth
+              variant="outlined"
+              onClick={handleClearSearch}
+              disabled={!searchText && !statusFilter && !priorityFilter}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 500,
+                letterSpacing: '.3px',
+                position: 'relative',
+                overflow: 'hidden',
+                borderWidth: '2px',
+                borderColor: 'rgba(148,163,184,0.4)',
+                borderRadius: '14px',
+                color: 'rgba(255,255,255,0.85)',
+                backdropFilter: 'blur(4px)',
+                transition: 'color .35s, border-color .35s',
+                '&:hover': { borderColor: 'transparent', color: '#fff' },
+                '&::before': {
+                  content: '""',
+                  position: 'absolute',
+                  inset: 0,
+                  padding: '2px',
+                  borderRadius: 'inherit',
+                  background: 'linear-gradient(130deg,#10b981,#059669,#0ea5e9)',
+                  WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                  WebkitMaskComposite: 'xor',
+                  maskComposite: 'exclude',
+                  opacity: 0,
+                  transition: 'opacity .45s ease'
+                },
+                '&:hover::before': { opacity: 1 },
+                '&.Mui-disabled': {
+                  opacity: 0.35,
+                  '&:hover::before': { opacity: 0 },
+                  borderColor: 'rgba(148,163,184,0.25)'
+                }
+              }}
+            >
+              Limpiar
+            </Button>
+          </Grid>
+        </Grid>
+      </Paper>
+
+      {/* Tabla con scroll horizontal */}
+      <TableContainer
+        component={Paper}
+        sx={{
+          maxHeight: 560,
+          overflowX: 'auto',
+          borderRadius: 3,
+          background: 'linear-gradient(145deg,rgba(36,40,47,0.85),rgba(18,20,23,0.9))',
+          border: '1px solid rgba(255,255,255,0.05)',
+          backdropFilter: 'blur(6px)',
+          boxShadow: '0 10px 34px -12px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.03)'
+        }}
+      >
+        <Table stickyHeader aria-label="tabla de tickets" sx={{ minWidth: 900 }}>
+          <TableHead>
+            <TableRow>
+              {['Ticket', 'Título', 'Descripción', 'Estado', 'Prioridad', 'Creado', 'Acciones'].map(
+                (h) => (
+                  <TableCell
+                    key={h}
+                    sx={{
+                      fontWeight: 600,
+                      fontSize: '.75rem',
+                      letterSpacing: '.5px',
+                      textTransform: 'uppercase',
+                      background: 'rgba(59,130,246,0.08)',
+                      backdropFilter: 'blur(4px)',
+                      borderBottom: '1px solid rgba(255,255,255,0.08)',
+                      color: 'rgba(255,255,255,0.8)'
+                    }}
+                  >
+                    {h}
+                  </TableCell>
+                )
+              )}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {paginatedTickets.length > 0 &&
+              paginatedTickets.map((ticket) => {
+                const statusColorMap = {
+                  1: '#64748b',
+                  2: '#3b82f6',
+                  3: '#10b981',
+                  4: '#f59e0b',
+                  5: '#ef4444'
+                }
+                const priorityColorMap = {
+                  1: '#22c55e',
+                  2: '#0ea5e9',
+                  3: '#f59e0b',
+                  4: '#ef4444'
+                }
+                return (
+                  <TableRow
+                    key={ticket.id}
+                    hover
+                    sx={{
+                      transition: 'background .35s ease, transform .35s ease',
+                      '&:hover': {
+                        background: 'rgba(59,130,246,0.08)',
+                        transform: 'translateY(-1px)'
+                      }
+                    }}
+                  >
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={`#${ticket.ticket}`}
+                        sx={{
+                          background: 'rgba(59,130,246,0.15)',
+                          color: 'rgba(255,255,255,0.85)',
+                          fontWeight: 500,
+                          letterSpacing: '.5px'
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Tooltip title={ticket.title} arrow>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            maxWidth: 170,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            fontWeight: 500,
+                            color: 'rgba(255,255,255,0.85)'
+                          }}
+                        >
+                          {ticket.title}
+                        </Typography>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell>
+                      <Tooltip title={ticket.description || 'Sin descripción'} arrow>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            maxWidth: 220,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            color: 'rgba(255,255,255,0.55)'
+                          }}
+                        >
+                          {ticket.description || 'Sin descripción'}
+                        </Typography>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={getStatusText(ticket.status)}
+                        sx={{
+                          background: 'rgba(255,255,255,0.07)',
+                          color: statusColorMap[ticket.status] || '#64748b',
+                          fontWeight: 500,
+                          border: '1px solid rgba(255,255,255,0.08)',
+                          letterSpacing: '.5px'
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      {ticket.priority ? (
+                        <Chip
+                          size="small"
+                          label={getPriorityText(ticket.priority)}
+                          sx={{
+                            background: 'rgba(255,255,255,0.07)',
+                            color: priorityColorMap[ticket.priority] || '#22c55e',
+                            fontWeight: 500,
+                            border: '1px solid rgba(255,255,255,0.08)',
+                            letterSpacing: '.5px'
+                          }}
+                        />
+                      ) : (
+                        <Typography variant="caption" color="text.secondary">
+                          Sin prioridad
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)' }}>
+                        {new Date(ticket.created_at).toLocaleDateString()}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <IconButton
+                        size="small"
+                        onClick={(e) => handleMenuOpen(e, ticket)}
+                        sx={{
+                          color: 'rgba(255,255,255,0.7)',
+                          transition: 'color .3s ease',
+                          '&:hover': {
+                            color: '#fff'
+                          }
+                        }}
+                      >
+                        <MoreVertIcon fontSize="small" />
+                      </IconButton>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            {filteredTickets.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} sx={{ py: 6, border: 0 }}>
+                  <Box
+                    sx={{
+                      maxWidth: 520,
+                      mx: 'auto',
+                      textAlign: 'center',
+                      p: 4,
+                      borderRadius: 4,
+                      position: 'relative',
+                      background:
+                        'linear-gradient(145deg, rgba(36,40,47,0.55), rgba(18,20,23,0.75))',
+                      border: '1px solid rgba(255,255,255,0.06)',
+                      backdropFilter: 'blur(6px)',
+                      overflow: 'hidden',
+                      '&::before': {
+                        content: '""',
+                        position: 'absolute',
+                        inset: 0,
+                        background:
+                          'radial-gradient(circle at 30% 30%, rgba(59,130,246,0.15), transparent 60%)',
+                        opacity: 0.7
+                      }
+                    }}
+                  >
+                    <Typography
+                      variant="h6"
+                      sx={{
+                        mb: 1.5,
+                        fontSize: '1.05rem',
+                        fontWeight: 600,
+                        letterSpacing: '.6px',
+                        background:
+                          'linear-gradient(90deg,rgba(59,130,246,0.8),rgba(99,102,241,0.85),rgba(16,185,129,0.8))',
+                        WebkitBackgroundClip: 'text',
+                        color: 'transparent'
+                      }}
+                    >
+                      {tickets.length === 0 ? 'No hay tickets creados aún' : 'Sin coincidencias'}
+                    </Typography>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        maxWidth: 420,
+                        mx: 'auto',
+                        color: 'rgba(255,255,255,0.65)',
+                        fontSize: '.85rem'
+                      }}
+                    >
+                      {tickets.length === 0
+                        ? 'Comienza creando tu primer ticket para gestionarlo aquí.'
+                        : 'Ajusta los filtros o la búsqueda para ver resultados.'}
+                    </Typography>
+                    {anyFilterApplied && (
+                      <Box sx={{ mt: 3 }}>
+                        <Button
+                          variant="outlined"
+                          onClick={handleClearSearch}
+                          sx={{
+                            textTransform: 'none',
+                            fontWeight: 500,
+                            letterSpacing: '.3px',
+                            position: 'relative',
+                            overflow: 'hidden',
+                            borderWidth: '2px',
+                            borderColor: 'rgba(148,163,184,0.4)',
+                            borderRadius: '14px',
+                            color: 'rgba(255,255,255,0.85)',
+                            backdropFilter: 'blur(4px)',
+                            transition: 'color .35s, border-color .35s',
+                            '&:hover': { borderColor: 'transparent', color: '#fff' },
+                            '&::before': {
+                              content: '""',
+                              position: 'absolute',
+                              inset: 0,
+                              padding: '2px',
+                              borderRadius: 'inherit',
+                              background: 'linear-gradient(130deg,#10b981,#059669,#0ea5e9)',
+                              WebkitMask:
+                                'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                              WebkitMaskComposite: 'xor',
+                              maskComposite: 'exclude',
+                              opacity: 0,
+                              transition: 'opacity .45s ease'
+                            },
+                            '&:hover::before': { opacity: 1 }
+                          }}
+                        >
+                          Limpiar filtros
+                        </Button>
+                      </Box>
+                    )}
+                  </Box>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      {/* Paginación */}
+      <TablePagination
+        component="div"
+        count={filteredTickets.length}
+        page={page}
+        onPageChange={handleChangePage}
+        rowsPerPage={rowsPerPage}
+        onRowsPerPageChange={handleChangeRowsPerPage}
+        rowsPerPageOptions={[5, 10, 25, 50, 100]}
+        labelRowsPerPage="Filas por página:"
+        labelDisplayedRows={({ from, to, count }) =>
+          `${from}–${to} de ${count !== -1 ? count : `más de ${to}`}`
+        }
+      />
+
+      {/* Menu contextual */}
+      <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleMenuClose}>
+        <MenuItem onClick={handleAddToQueue}>
+          <QueueIcon sx={{ mr: 1 }} />
+          Agregar a Cola
+        </MenuItem>
+        <MenuItem onClick={handleEdit}>
+          <EditIcon sx={{ mr: 1 }} />
+          Editar
+        </MenuItem>
+        <MenuItem onClick={handleDelete} sx={{ color: 'error.main' }}>
+          <DeleteIcon sx={{ mr: 1 }} />
+          Eliminar
+        </MenuItem>
+      </Menu>
+
+      {/* Dialog de edición */}
+      <Dialog open={editDialog} onClose={() => setEditDialog(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Editar Ticket</DialogTitle>
+        <DialogContent>
+          <TextField
+            fullWidth
+            label="Título"
+            value={editForm.title}
+            onChange={(e) => setEditForm((prev) => ({ ...prev, title: e.target.value }))}
+            margin="normal"
+          />
+          <TextField
+            fullWidth
+            label="Descripción"
+            multiline
+            rows={4}
+            value={editForm.description}
+            onChange={(e) => setEditForm((prev) => ({ ...prev, description: e.target.value }))}
+            margin="normal"
+          />
+          <TextField
+            select
+            fullWidth
+            label="Estado"
+            value={editForm.status}
+            onChange={(e) => setEditForm((prev) => ({ ...prev, status: parseInt(e.target.value) }))}
+            margin="normal"
+          >
+            <MenuItem value={1}>Pendiente</MenuItem>
+            <MenuItem value={2}>En Progreso</MenuItem>
+            <MenuItem value={3}>Hecho</MenuItem>
+            <MenuItem value={4}>En Espera</MenuItem>
+            <MenuItem value={5}>Cancelado</MenuItem>
+          </TextField>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditDialog(false)}>Cancelar</Button>
+          <Button onClick={handleSaveEdit} variant="contained">
+            Guardar
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  )
+}
+
+export default AllTickets
+
+AllTickets.propTypes = {
+  tickets: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.number.isRequired,
+      ticket: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      title: PropTypes.string.isRequired,
+      description: PropTypes.string,
+      status: PropTypes.number.isRequired,
+      priority: PropTypes.number,
+      created_at: PropTypes.string
+    })
+  ).isRequired,
+  onRefresh: PropTypes.func.isRequired,
+  onAddToQueue: PropTypes.func.isRequired
+}

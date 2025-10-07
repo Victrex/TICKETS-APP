@@ -1,0 +1,65 @@
+@import './base.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  overflow: hidden;
+  height: 100vh;
+}
+
+#root {
+  overflow: hidden;
+  height: 100vh;
+}
+
+.titlebar .drag {
+  -webkit-app-region: drag;
+}
+
+/* Regla más general para elementos draggables */
+.drag {
+  -webkit-app-region: drag;
+}
+
+.controls button {
+  -webkit-app-region: no-drag;
+}
+
+.titleBarBtn {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  > svg {
+    font-size: 1.2rem;
+    height: 100%;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+}
+
+.titleBarBtn:hover {
+  background-color: #282c34;
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background-color: #1e1e1e;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: #282C34;
+  transition: all 1s ease;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #3c414d;
+  transition: background-color 1s ease;
+}

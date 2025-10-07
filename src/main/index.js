@@ -1,0 +1,268 @@
+import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { join } from 'path'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import icon from '../../resources/icon.png?asset'
+import Database from 'better-sqlite3'
+import ticketsRoutes from './api/tickets.routes'
+import { screen } from 'electron'
+
+const db = new Database('mydb.sqlite')
+
+db.prepare(
+  `CREATE TABLE IF NOT EXISTS tickets (
+    id INTEGER PRIMARY KEY, 
+    title TEXT, 
+    description TEXT, 
+    ticket TEXT, 
+    status INTEGER, 
+    is_meeting INTEGER DEFAULT 0,
+    category INTEGER,
+    priority INTEGER,
+    time_estimate FLOAT,
+    time_recorded FLOAT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (status) REFERENCES status (id),
+    FOREIGN KEY (category) REFERENCES categories (id)
+  )`
+).run()
+
+// Tabla para los progresos de tickets
+db.prepare(
+  `CREATE TABLE IF NOT EXISTS ticket_progress (
+    id INTEGER PRIMARY KEY,
+    ticket_id INTEGER,
+    progress_date TEXT DEFAULT CURRENT_TIMESTAMP,
+    category INTEGER,
+    progress_description TEXT,
+    hours_worked REAL DEFAULT 0,
+    time_recorded TIME DEFAULT '00:00:00',
+    percentage_completed INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (ticket_id) REFERENCES tickets (id) ON DELETE CASCADE,
+    FOREIGN KEY (category) REFERENCES categories (id)
+  )`
+).run()
+
+// Tabla para la cola de tickets priorizados
+db.prepare(
+  `CREATE TABLE IF NOT EXISTS priority_queue (
+    id INTEGER PRIMARY KEY,
+    ticket_id INTEGER UNIQUE,
+    queue_position INTEGER,
+    added_date TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (ticket_id) REFERENCES tickets (id) ON DELETE CASCADE
+  )`
+).run()
+
+db.prepare(
+  `
+  CREATE TABLE IF NOT EXISTS status (
+    id INTEGER PRIMARY KEY,
+    name TEXT
+  )
+  `
+).run()
+
+db.prepare(
+  `
+ CREATE TABLE IF NOT EXISTS categories (
+   id INTEGER PRIMARY KEY,
+   name TEXT,
+   is_meeting INTEGER DEFAULT 0
+ )
+ `
+).run()
+
+db.prepare(
+  `
+  INSERT OR IGNORE INTO status (id, name) VALUES
+    (1, 'Pendiente'),
+    (2, 'En Progreso'),
+    (3, 'Hecho'),
+    (4, 'En Espera'),
+    (5, 'Cancelado')
+  `
+).run()
+db.prepare(
+  `
+ INSERT OR IGNORE INTO categories (id, name, is_meeting) VALUES
+   (1, 'Desarrollo', 0),
+   (2, 'Daily', 1),
+   (3, 'Análisis', 0),
+   (4, 'Reunión', 1),
+   (5, 'Testing', 0),
+   (6, 'Fixes', 0)
+   `
+).run()
+
+function createWindow() {
+  let currentMode = 'normal' // normal, panel, zen
+  // Create the browser window.
+  const mainWindow = new BrowserWindow({
+    width: 900,
+    height: 670,
+    show: false,
+    autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+
+  /*   ipcMain.handle('get-tickets', () => {
+    return db.prepare('SELECT * FROM tickets').all()
+  }) */
+
+  ticketsRoutes()
+
+  function setMode(mode) {
+    console.log(mode)
+    currentMode = mode
+
+    if (mode === 'panel') {
+      mainWindow.setBounds({ x: 100, y: 100, width: 400, height: 700 })
+      mainWindow.setAlwaysOnTop(true, 'screen-saver')
+      mainWindow.setResizable(false)
+      mainWindow.setFullScreenable(false)
+      mainWindow.setSkipTaskbar(true)
+    } else if (mode === 'zen') {
+      mainWindow.setBounds({ x: 10, y: 10, width: 200, height: 50 })
+      mainWindow.setAlwaysOnTop(true, 'screen-saver')
+      mainWindow.setResizable(false)
+      mainWindow.setFullScreenable(false)
+      mainWindow.setSkipTaskbar(true)
+      mainWindow.setFullScreen(false)
+    } else {
+      mainWindow.setBounds({ x: 50, y: 50, width: 900, height: 670 })
+      mainWindow.setAlwaysOnTop(false)
+    }
+  }
+
+  ipcMain.on('start-mouse-tracking', (event) => {
+    const interval = setInterval(() => {
+      if (!mainWindow) return
+
+      const { x: mouseX, y: mouseY } = screen.getCursorScreenPoint()
+      const [winX, winY] = mainWindow.getPosition()
+      const [winW, winH] = mainWindow.getSize()
+
+      const inside =
+        mouseX >= winX && mouseX <= winX + winW && mouseY >= winY && mouseY <= winY + winH
+
+      event.sender.send('mouse-inside', inside)
+    }, 100) // cada 100ms
+
+    // Limpia el intervalo si se cierra la ventana
+    mainWindow.on('closed', () => clearInterval(interval))
+  })
+
+  // IPC para modo panel
+
+  ipcMain.handle('get-current-mode', () => currentMode)
+  ipcMain.on('set-mode', (event, mode) => setMode(mode))
+
+  ipcMain.on('set-panel-mode', (event, isPanel) => {
+    if (!mainWindow) return
+
+    if (isPanel) {
+      mainWindow.setBounds({ x: 100, y: 100, width: 400, height: 700 })
+      mainWindow.setAlwaysOnTop(true, 'screen-saver')
+      mainWindow.setResizable(false)
+      mainWindow.setFullScreenable(false)
+      mainWindow.setSkipTaskbar(true)
+    } else {
+      mainWindow.setBounds({ x: 50, y: 50, width: 1000, height: 670 })
+      mainWindow.setAlwaysOnTop(false)
+      mainWindow.setResizable(true)
+      mainWindow.setFullScreenable(true)
+      mainWindow.setSkipTaskbar(false)
+    }
+  })
+
+  ipcMain.on('set-zen-mode', (event, isZen) => {
+    if (!mainWindow) return
+    console.log('IPC set-zen-mode received:', isZen)
+    if (isZen) {
+      mainWindow.setBounds({ x: 10, y: 10, width: 300, height: 70 })
+      mainWindow.setAlwaysOnTop(true, 'screen-saver')
+      mainWindow.setResizable(false)
+      mainWindow.setFullScreenable(false)
+      mainWindow.setSkipTaskbar(true)
+      mainWindow.setFullScreen(false)
+    } else {
+      mainWindow.setBounds({ x: 100, y: 100, width: 400, height: 700 })
+      mainWindow.setAlwaysOnTop(true, 'screen-saver')
+      mainWindow.setResizable(false)
+      mainWindow.setFullScreenable(false)
+      mainWindow.setSkipTaskbar(true)
+    }
+  })
+
+  ipcMain.on('window:minimize', () => mainWindow.minimize())
+  ipcMain.on('window:maximize', () => {
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize()
+    } else {
+      mainWindow.maximize()
+    }
+  })
+  ipcMain.on('window:close', () => mainWindow.close())
+
+  mainWindow.on('ready-to-show', () => {
+    mainWindow.show()
+  })
+
+  mainWindow.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url)
+    return { action: 'deny' }
+  })
+
+  // HMR for renderer base on electron-vite cli.
+  // Load the remote URL for development or the local html file for production.
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+// This method will be called when Electron has finished
+// initialization and is ready to create browser windows.
+// Some APIs can only be used after this event occurs.
+app.whenReady().then(() => {
+  // Set app user model id for windows
+  electronApp.setAppUserModelId('com.electron')
+
+  // Default open or close DevTools by F12 in development
+  // and ignore CommandOrControl + R in production.
+  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
+  app.on('browser-window-created', (_, window) => {
+    optimizer.watchWindowShortcuts(window)
+  })
+
+  // IPC test
+  ipcMain.on('ping', () => console.log('pong'))
+
+  createWindow()
+
+  app.on('activate', function () {
+    // On macOS it's common to re-create a window in the app when the
+    // dock icon is clicked and there are no other windows open.
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+// Quit when all windows are closed, except on macOS. There, it's common
+// for applications and their menu bar to stay active until the user quits
+// explicitly with Cmd + Q.
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})
+
+// In this file you can include the rest of your app's specific main process
+// code. You can also put them in separate files and require them here.

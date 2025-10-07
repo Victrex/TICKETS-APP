@@ -1,0 +1,32 @@
+{
+  "app": {
+    "name": "Mi Aplicación",
+    "version": "1.0.0",
+    "description": "Aplicación Electron con React y Material-UI"
+  },
+  "theme": {
+    "mode": "dark",
+    "primaryColor": "#1976d2",
+    "secondaryColor": "#dc004e"
+  },
+  "sidebar": {
+    "width": 240,
+    "collapsible": true,
+    "defaultOpen": true
+  },
+  "window": {
+    "width": 1200,
+    "height": 800,
+    "minWidth": 800,
+    "minHeight": 600
+  },
+  "features": {
+    "autoUpdater": true,
+    "notifications": true,
+    "tray": false
+  },
+  "development": {
+    "devTools": true,
+    "hotReload": true
+  }
+}
