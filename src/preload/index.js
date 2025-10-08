@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import { get } from 'http'
 
 // Custom APIs for renderer
 const api = {
@@ -30,6 +29,11 @@ const api = {
   getTicketsWithProgress: () => ipcRenderer.invoke('get-tickets-with-progress'),
   getTicketProgressById: (progressId) =>
     ipcRenderer.invoke('get-ticket-progress-by-id', progressId),
+
+  // Reportes
+  getReportData: (params) => ipcRenderer.invoke('get-report-data', params),
+  exportReportExcel: (payload) => ipcRenderer.invoke('export-report-excel', payload),
+  showInFolder: (filePath) => ipcRenderer.invoke('show-in-folder', filePath),
 
   // APIs de ventana
   togglePanelMode: (isPanel) => ipcRenderer.send('set-panel-mode', isPanel),

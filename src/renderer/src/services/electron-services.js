@@ -14,7 +14,6 @@ class ElectronWindowService {
    */
   initialize(contextSetters) {
     this.contextSetters = contextSetters
-    console.log('🔧 ElectronWindowService inicializado')
   }
 
   /**
@@ -34,7 +33,6 @@ class ElectronWindowService {
       return
     }
 
-    console.log(`🔄 Cambiando modo de ventana a: ${mode}`)
     this.currentMode = mode
 
     // Enviar al proceso principal de Electron

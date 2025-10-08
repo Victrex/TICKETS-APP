@@ -176,12 +176,22 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
     return priorities[priority] || 'Sin prioridad'
   }
 
+  function stripHtmlTagsAndImages(html) {
+    if (!html) return '';
+    // 1. Elimina imágenes
+    const withoutImages = html.replace(/<img[^>]*>/gi, '');
+    // 2. Elimina cualquier etiqueta HTML restante
+    const cleanText = withoutImages.replace(/<[^>]*>?/gm, '');
+    // 3. Elimina espacios extras o saltos de línea
+    return cleanText.trim();
+  }
+
   // getPriorityColor removido (estilizado custom aplicado en tabla)
 
   const anyFilterApplied = Boolean(searchText || statusFilter || priorityFilter)
 
   return (
-    <Box sx={{ position: 'relative' }}>
+    <Box sx={{ position: 'relative', maxHeight: 'calc(100vh - 250px)', overflow: 'auto' }}>
       <Typography
         variant="h6"
         mb={2}
@@ -408,7 +418,6 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
       <TableContainer
         component={Paper}
         sx={{
-          maxHeight: 560,
           overflowX: 'auto',
           borderRadius: 3,
           background: 'linear-gradient(145deg,rgba(36,40,47,0.85),rgba(18,20,23,0.9))',
@@ -472,7 +481,7 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
                     <TableCell>
                       <Chip
                         size="small"
-                        label={`#${ticket.ticket}`}
+                        label={ticket.ticket ? `#${ticket.ticket}` : '-'}
                         sx={{
                           background: 'rgba(59,130,246,0.15)',
                           color: 'rgba(255,255,255,0.85)',
@@ -510,7 +519,7 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
                             color: 'rgba(255,255,255,0.55)'
                           }}
                         >
-                          {ticket.description || 'Sin descripción'}
+                          {stripHtmlTagsAndImages(ticket.description) || 'Sin descripción'}
                         </Typography>
                       </Tooltip>
                     </TableCell>

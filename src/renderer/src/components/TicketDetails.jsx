@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext, useCallback } from 'react'
+import { useState, useEffect, useContext, useCallback, useMemo } from 'react'
 import {
   Box,
   Typography,
@@ -40,7 +40,6 @@ import { Rocket } from 'lucide-react'
 import { AppContext } from '../context/AppContext'
 import ZenMode from './ZenMode'
 import ProgressDialog from './ProgressDialog'
-import useRenderTracker from '../customHooks/useRenderTracker'
 
 const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
   const { isPanelMode } = useContext(AppContext)
@@ -61,14 +60,127 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
   const [isNewProgress, setIsNewProgress] = useState(true)
   const [progressId, setProgressId] = useState(null)
 
-  // 🔍 Tracking de renders para debugging
-  useRenderTracker('TicketDetails', {
-    ticketId: ticket?.id,
-    isZenMode,
-    isPanelMode
-  })
-  // Estado actual del ticket
+  // --- Sanitización de la descripción (permitiendo formato e imágenes) ---
+  const sanitizeDescription = useCallback((html) => {
+    if (!html || typeof html !== 'string') return ''
+    // Crear contenedor temporal
+    const temp = document.createElement('div')
+    temp.innerHTML = html
+
+    const ALLOWED_TAGS = new Set([
+      'P',
+      'BR',
+      'STRONG',
+      'B',
+      'EM',
+      'I',
+      'U',
+      'UL',
+      'OL',
+      'LI',
+      'A',
+      'IMG',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'PRE',
+      'CODE',
+      'BLOCKQUOTE',
+      'SPAN'
+    ])
+    const URL_ATTRS = ['href', 'src']
+
+    const sanitizeNode = (node) => {
+      if (node.nodeType === 1) {
+        const tagName = node.tagName.toUpperCase()
+        if (!ALLOWED_TAGS.has(tagName)) {
+          // Reemplazar por su texto interno
+          const text = document.createTextNode(node.textContent || '')
+          node.parentNode?.replaceChild(text, node)
+          return
+        }
+        // Limpiar atributos peligrosos
+        for (const attr of [...node.attributes]) {
+          const name = attr.name.toLowerCase()
+          const value = attr.value
+          if (name.startsWith('on')) {
+            node.removeAttribute(attr.name)
+            continue
+          }
+          if (['style'].includes(name)) {
+            // Opcional: podríamos eliminar style para mayor seguridad
+            node.removeAttribute(attr.name)
+            continue
+          }
+          if (URL_ATTRS.includes(name)) {
+            // Validar protocolo seguro
+            if (/^javascript:/i.test(value)) {
+              node.removeAttribute(attr.name)
+              continue
+            }
+            // Forzar links externos a abrir nueva pestaña (solo <a>)
+            if (tagName === 'A' && name === 'href') {
+              try {
+                const url = new URL(value, window.location.origin)
+                if (url.origin !== window.location.origin) {
+                  node.setAttribute('target', '_blank')
+                  node.setAttribute('rel', 'noopener noreferrer')
+                }
+              } catch {
+                // Si no es URL válida, dejar como está (puede ser relativa)
+              }
+            }
+          }
+          // Atributos permitidos específicos
+          if (tagName === 'IMG') {
+            if (!['src', 'alt', 'title', 'width', 'height'].includes(name)) {
+              node.removeAttribute(attr.name)
+            }
+          }
+          if (tagName === 'A') {
+            if (!['href', 'title', 'target', 'rel'].includes(name)) {
+              node.removeAttribute(attr.name)
+            }
+          }
+        }
+        // Recorrer hijos
+        for (const child of [...node.childNodes]) {
+          sanitizeNode(child)
+        }
+      }
+    }
+
+    for (const child of [...temp.childNodes]) {
+      sanitizeNode(child)
+    }
+
+    // Ajustes de presentación: envolver imágenes grandes
+    temp.querySelectorAll('img').forEach((img) => {
+      img.removeAttribute('width')
+      img.removeAttribute('height')
+      img.style.maxWidth = '100%'
+      img.style.height = 'auto'
+      img.style.borderRadius = '6px'
+      img.style.display = 'block'
+      img.style.margin = '8px 0'
+    })
+
+    return temp.innerHTML.trim()
+  }, [])
+
+  // Estado actual del ticket (debe declararse antes de los useMemo que lo usan)
   const [currentTicket, setCurrentTicket] = useState(ticket)
+
+  const sanitizedDescription = useMemo(
+    () => sanitizeDescription(currentTicket?.description || ''),
+    [currentTicket?.description, sanitizeDescription]
+  )
+  const descriptionHTML = useMemo(
+    () => sanitizedDescription || '<em style="opacity:.6">Sin descripción</em>',
+    [sanitizedDescription]
+  )
+
   // Categorías de progreso
   const progressCategories = [
     { value: 'Desarrollo', label: 'Desarrollo', color: '#3b82f6' },
@@ -156,8 +268,7 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
   const handleCompleteTicket = async () => {
     try {
       // Actualizar el ticket a "Hecho" (status 3)
-      const result = await window.api.updateTicketById(ticket.id, { status: 3 })
-      console.log('Ticket actualizado:', result)
+      await window.api.updateTicketById(ticket.id, { status: 3 })
 
       // Cerrar el modal
       setFinalProgressDialogOpen(false)
@@ -645,14 +756,49 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
                         <Typography
                           variant="body1"
                           sx={{
-                            color: 'rgba(255, 255, 255, 0.8)',
+                            color: 'rgba(255, 255, 255, 0.85)',
                             lineHeight: 1.6,
                             fontSize: isPanelMode ? '0.875rem' : '1rem',
-                            whiteSpace: 'pre-wrap'
+                            '& img': {
+                              maxWidth: '100%',
+                              borderRadius: '6px',
+                              display: 'block',
+                              my: 1
+                            },
+                            '& a': {
+                              color: '#60a5fa',
+                              textDecoration: 'underline'
+                            },
+                            '& pre': {
+                              background: '#1e293b',
+                              padding: '12px',
+                              borderRadius: '8px',
+                              overflowX: 'auto'
+                            },
+                            '& code': {
+                              background: '#334155',
+                              padding: '2px 4px',
+                              borderRadius: '4px',
+                              fontSize: '0.85em'
+                            },
+                            '& ul, & ol': {
+                              paddingLeft: '1.25rem',
+                              marginY: '0.5rem'
+                            },
+                            '& li': {
+                              marginBottom: '0.25rem'
+                            },
+                            '& blockquote': {
+                              borderLeft: '4px solid #3b82f6',
+                              paddingLeft: '12px',
+                              margin: '8px 0',
+                              color: 'rgba(255,255,255,0.7)',
+                              fontStyle: 'italic'
+                            }
                           }}
-                        >
-                          {ticket.description}
-                        </Typography>
+                          component="div"
+                          dangerouslySetInnerHTML={{ __html: descriptionHTML }}
+                        />
                       </AccordionDetails>
                     </Accordion>
                   </Box>

@@ -67,7 +67,6 @@ const useConfig = () => {
       // En desarrollo web (simulado)
       else if (process.env.NODE_ENV === 'development') {
         // Simular carga de config en desarrollo
-        console.log('Usando configuración por defecto en desarrollo')
       }
       // En producción web, podrías cargar desde una API o archivo estático
       else {
@@ -109,7 +108,6 @@ const useConfig = () => {
       // En desarrollo/web
       else {
         setConfig(updatedConfig)
-        console.log('Configuración guardada en memoria:', updatedConfig)
         return { success: true }
       }
     } catch (err) {

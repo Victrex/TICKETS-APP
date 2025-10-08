@@ -2,12 +2,13 @@ import { useContext, useEffect, useState } from 'react'
 import TicketsForm from './TicketsForm'
 import HomeHeader from './HomeHeader'
 import TicketManager from './TicketManager'
+import { ReportContainer } from './reportsComponents'
 import { AppContext } from '../context/AppContext'
 
 const Home = () => {
   const [open, setOpen] = useState(false)
   const { isZenMode, setIsZenMode } = useContext(AppContext)
-  const { currentMode, setCurrentMode, isPanelMode, setIsPanelMode } = useContext(AppContext)
+  const { setCurrentMode, setIsPanelMode, mainView } = useContext(AppContext)
 
   useEffect(() => {
     const fetchInitialMode = async () => {
@@ -16,7 +17,6 @@ const Home = () => {
         setCurrentMode(mode)
         setIsZenMode(mode === 'zen')
         setIsPanelMode(mode === 'panel')
-        console.log('Fetching initial mode from main process... ', mode)
       } catch (error) {
         console.error('Error fetching initial mode:', error)
       }
@@ -25,8 +25,9 @@ const Home = () => {
   })
   return (
     <div>
-      <div>{!isZenMode === true ? <HomeHeader setIsTicketForm={setOpen} /> : null}</div>
-      <TicketManager />
+      <div>{!isZenMode && mainView !== 'reports' && <HomeHeader setIsTicketForm={setOpen} />}</div>
+      {mainView === 'tickets' && <TicketManager />}
+      {mainView === 'reports' && <ReportContainer />}
       <TicketsForm open={open} setOpen={setOpen} />
     </div>
   )

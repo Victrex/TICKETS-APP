@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Tooltip } from '@mui/material'
 import { AppContext } from '../context/AppContext'
+import BarChartIcon from '@mui/icons-material/BarChart'
 
 // Función helper para manejar localStorage de manera segura
 const setPanelModeToStorage = (value) => {
@@ -13,7 +14,8 @@ const setPanelModeToStorage = (value) => {
 }
 
 const HomeHeader = ({ setIsTicketForm }) => {
-  const { isPanelMode, setIsPanelMode, setCurrentMode } = useContext(AppContext)
+  const { isPanelMode, setIsPanelMode, setCurrentMode, mainView, setMainView } =
+    useContext(AppContext)
 
   const handlePanelMode = () => {
     const newPanelMode = !isPanelMode
@@ -59,14 +61,24 @@ const HomeHeader = ({ setIsTicketForm }) => {
                   className="text-slate-200 transition-transform duration-300 group-hover:translate-x-[2px]"
                 />
               )}
-
             </button>
           </Tooltip>
 
-          {/* Center subtle title / branding placeholder */}
-          <div className="flex-1 flex items-center justify-center pointer-events-none">
-            <div className="text-xs md:text-sm font-light tracking-wider text-slate-300/70 uppercase">
-              Tickets Workspace
+          {/* Center branding: TickCoders text */}
+          <div className="flex-1 flex items-center justify-center select-none">
+            <div
+              className="text-[15px] md:text-[17px] tracking-wide"
+              style={{
+                fontFamily: 'Poppins, sans-serif',
+                fontWeight: 600,
+                background:
+                  'linear-gradient(90deg,rgba(59,130,246,0.85),rgba(99,102,241,0.9),rgba(16,185,129,0.85))',
+                WebkitBackgroundClip: 'text',
+                color: 'transparent',
+                textShadow: '0 0 6px rgba(99,102,241,0.35)'
+              }}
+            >
+              TickCoders
             </div>
           </div>
 
@@ -93,6 +105,15 @@ const HomeHeader = ({ setIsTicketForm }) => {
                 size={20}
                 className="relative z-10 text-slate-200 transition-transform duration-300 group-hover:rotate-90"
               />
+            </button>
+          </Tooltip>
+          {/* Reports toggle */}
+          <Tooltip title={mainView === 'reports' ? 'Ver Tickets' : 'Ver Reportes'} arrow>
+            <button
+              onClick={() => setMainView(mainView === 'reports' ? 'tickets' : 'reports')}
+              className="ml-2 group relative flex items-center justify-center w-10 h-10 rounded-xl border border-slate-500/50 shadow-sm overflow-hidden transition-all duration-300 bg-gradient-to-br from-indigo-700/40 to-slate-900/50 hover:from-indigo-600/50 hover:to-slate-800/60 active:scale-95"
+            >
+              <BarChartIcon fontSize="small" className="text-slate-200" />
             </button>
           </Tooltip>
         </div>

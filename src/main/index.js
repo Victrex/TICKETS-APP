@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -105,7 +105,7 @@ function createWindow() {
     show: false,
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
-    ...(process.platform === 'linux' ? { icon } : {}),
+    icon, // usar el icono de resources para todas las plataformas
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
@@ -119,7 +119,6 @@ function createWindow() {
   ticketsRoutes()
 
   function setMode(mode) {
-    console.log(mode)
     currentMode = mode
 
     if (mode === 'panel') {
@@ -127,7 +126,8 @@ function createWindow() {
       mainWindow.setAlwaysOnTop(true, 'screen-saver')
       mainWindow.setResizable(false)
       mainWindow.setFullScreenable(false)
-      mainWindow.setSkipTaskbar(true)
+      // Panel debe seguir visible en la barra de tareas
+      mainWindow.setSkipTaskbar(false)
     } else if (mode === 'zen') {
       mainWindow.setBounds({ x: 10, y: 10, width: 200, height: 50 })
       mainWindow.setAlwaysOnTop(true, 'screen-saver')
@@ -138,6 +138,11 @@ function createWindow() {
     } else {
       mainWindow.setBounds({ x: 50, y: 50, width: 900, height: 670 })
       mainWindow.setAlwaysOnTop(false)
+      // Modo normal siempre visible
+      mainWindow.setSkipTaskbar(false)
+      // Restaurar capacidades de redimensionar / fullscreen solo en modo normal
+      mainWindow.setResizable(true)
+      mainWindow.setFullScreenable(true)
     }
   }
 
@@ -172,7 +177,8 @@ function createWindow() {
       mainWindow.setAlwaysOnTop(true, 'screen-saver')
       mainWindow.setResizable(false)
       mainWindow.setFullScreenable(false)
-      mainWindow.setSkipTaskbar(true)
+      // Mantener visible en la barra de tareas
+      mainWindow.setSkipTaskbar(false)
     } else {
       mainWindow.setBounds({ x: 50, y: 50, width: 1000, height: 670 })
       mainWindow.setAlwaysOnTop(false)
@@ -184,7 +190,6 @@ function createWindow() {
 
   ipcMain.on('set-zen-mode', (event, isZen) => {
     if (!mainWindow) return
-    console.log('IPC set-zen-mode received:', isZen)
     if (isZen) {
       mainWindow.setBounds({ x: 10, y: 10, width: 300, height: 70 })
       mainWindow.setAlwaysOnTop(true, 'screen-saver')
@@ -197,7 +202,10 @@ function createWindow() {
       mainWindow.setAlwaysOnTop(true, 'screen-saver')
       mainWindow.setResizable(false)
       mainWindow.setFullScreenable(false)
-      mainWindow.setSkipTaskbar(true)
+      // Al salir de zen, volver a mostrarse en la barra
+      mainWindow.setSkipTaskbar(false)
+      // Permitir que luego al cambiar a normal se pueda fullscreen
+      // (se ajusta nuevamente en setMode cuando se llame a modo normal)
     }
   })
 
@@ -210,6 +218,35 @@ function createWindow() {
     }
   })
   ipcMain.on('window:close', () => mainWindow.close())
+
+  // Exportar Excel (recibe base64 desde renderer)
+  ipcMain.handle('export-report-excel', async (event, { defaultFileName, bufferBase64 }) => {
+    try {
+      const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
+        defaultPath: defaultFileName || 'reporte.xlsx',
+        filters: [{ name: 'Excel', extensions: ['xlsx'] }]
+      })
+      if (canceled || !filePath) return { canceled: true }
+      const fs = await import('fs')
+      fs.writeFileSync(filePath, Buffer.from(bufferBase64, 'base64'))
+      return { canceled: false, filePath }
+    } catch (e) {
+      console.error('Error exportando excel', e)
+      return { canceled: true, error: e.message }
+    }
+  })
+
+  ipcMain.handle('show-in-folder', (event, filePath) => {
+    try {
+      if (filePath) {
+        shell.showItemInFolder(filePath)
+        return true
+      }
+    } catch (e) {
+      console.error('Error mostrando carpeta:', e)
+    }
+    return false
+  })
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useContext } from 'react'
+import React, { useState, useCallback, useEffect, useContext, useMemo } from 'react'
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd'
 import {
   Typography,
@@ -32,14 +32,13 @@ import {
   Schedule as ScheduleIcon,
   CheckCircle as CheckCircleIcon
 } from '@mui/icons-material'
-import { Bug, Code2Icon, FlaskConical, Waypoints } from 'lucide-react'
+import { Bug, Code2Icon, FlaskConical, Waypoints, MoreHorizontal } from 'lucide-react'
 import { AppContext } from '../context/AppContext'
 
 const PriorityItem = ({
   ticket,
   onDelete,
   onViewTicket,
-  index,
   onUpdate,
   isDragging,
   dragHandleProps
@@ -53,6 +52,30 @@ const PriorityItem = ({
   const [newProgressHours, setNewProgressHours] = useState('')
   const [finalProgressDescription, setFinalProgressDescription] = useState('')
   const [finalProgressHours, setFinalProgressHours] = useState('')
+
+  // Sanitizar y preparar texto plano + preview truncado (50 caracteres)
+  const { previewText, truncated, fullPlainText } = useMemo(() => {
+    if (!ticket?.description) {
+      return { previewText: '', truncated: false, fullPlainText: '' }
+    }
+    let html = ticket.description
+    // Eliminar imágenes completamente
+    html = html.replace(/<img[^>]*>/gi, '')
+    // Eliminar atributos on* (defensa básica)
+    html = html.replace(/ on\w+="[^"]*"/gi, '').replace(/ on\w+='[^']*'/gi, '')
+    const temp = document.createElement('div')
+    temp.innerHTML = html
+    let plain = (temp.textContent || temp.innerText || '').replace(/\s+/g, ' ').trim()
+    const LIMIT = 50
+    if (plain.length > LIMIT) {
+      return {
+        previewText: plain.slice(0, LIMIT - 1).trimEnd() + '…',
+        truncated: true,
+        fullPlainText: plain
+      }
+    }
+    return { previewText: plain, truncated: false, fullPlainText: plain }
+  }, [ticket?.description])
 
   // Cargar progresos del ticket
   const loadTicketProgress = async () => {
@@ -381,25 +404,35 @@ const PriorityItem = ({
                 {ticket.title}
               </Typography>
 
-              <Typography
-                variant="body2"
-                onDoubleClick={handleDescriptionDoubleClick}
-                sx={{
-                  color: 'rgba(255, 255, 255, 0.7)',
-                  fontSize: '0.75rem',
-                  lineHeight: 1.2,
-                  cursor: 'pointer',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  '&:hover': {
-                    color: 'rgba(255, 255, 255, 0.9)'
-                  }
-                }}
-                title={ticket.description}
-              >
-                {ticket.description}
-              </Typography>
+              <Box display="flex" alignItems="center" gap={0.3} maxWidth="100%">
+                <Typography
+                  variant="body2"
+                  onDoubleClick={handleDescriptionDoubleClick}
+                  sx={{
+                    color: 'rgba(255, 255, 255, 0.7)',
+                    fontSize: '0.75rem',
+                    lineHeight: 1.2,
+                    cursor: 'pointer',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    flex: 1,
+                    '&:hover': {
+                      color: 'rgba(255, 255, 255, 0.9)'
+                    }
+                  }}
+                  title={fullPlainText}
+                >
+                  {previewText}
+                </Typography>
+                {truncated && (
+                  <MoreHorizontal
+                    size={14}
+                    style={{ color: 'rgba(255,255,255,0.55)', flexShrink: 0 }}
+                    title="Descripción truncada (doble click para ver detalles)"
+                  />
+                )}
+              </Box>
             </Box>
 
             {/* Prioridad y status en una línea horizontal */}
@@ -543,10 +576,11 @@ const PriorityItem = ({
               variant="body1"
               sx={{
                 color: 'rgba(255, 255, 255, 0.8)',
-                mb: 2
+                mb: 2,
+                whiteSpace: 'pre-wrap'
               }}
             >
-              {ticket.description}
+              {fullPlainText}
             </Typography>
 
             <Box display="flex" gap={2} mb={2}>

@@ -30,6 +30,11 @@ const ticketsRoutes = () => {
     return ticketService.getTicketsWithProgress()
   })
 
+  // Reportes
+  ipcMain.handle('get-report-data', (event, params) => {
+    return ticketService.getReportData(params)
+  })
+
   // Nuevas rutas para cola de prioridades
   ipcMain.handle('get-priority-queue', () => {
     return ticketService.getPriorityQueue()

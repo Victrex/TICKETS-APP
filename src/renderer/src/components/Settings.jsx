@@ -97,7 +97,6 @@ const Settings = () => {
     try {
       // En una app real, aquí guardarías la configuración
       // Por ahora solo simularemos el guardado
-      console.log('Configuración guardada:', settings)
       setSaveStatus({ type: 'success', message: 'Configuración guardada exitosamente' })
       setTimeout(() => setSaveStatus(null), 3000)
     } catch (error) {

@@ -15,6 +15,8 @@ const AppProvider = ({ children }) => {
   const [showDetails, setShowDetails] = useState(false)
   const [isZenMode, setIsZenMode] = useState(false)
   const [currentMode, setCurrentMode] = useState('normal')
+  // Vista principal seleccionada (tickets | reports | otros futuros)
+  const [mainView, setMainView] = useState('tickets')
 
   // Inicializar el servicio de Electron con los setters del contexto
   useEffect(() => {
@@ -46,7 +48,9 @@ const AppProvider = ({ children }) => {
         currentMode,
         setCurrentMode,
         ticketProgress,
-        setTicketProgress
+        setTicketProgress,
+        mainView,
+        setMainView
       }}
     >
       {children}

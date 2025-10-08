@@ -274,7 +274,6 @@ const TicketManager = () => {
         >
           <StyledTab icon={<QueueIcon />} label="Cola de Prioridades" iconPosition="start" />
           <StyledTab icon={<TicketIcon />} label="Todos los Tickets" iconPosition="start" />
-          <StyledTab icon={<ProgressIcon />} label="Seguimiento" iconPosition="start" />
         </StyledTabs>
       </Paper>
 
@@ -331,9 +330,6 @@ const TicketManager = () => {
               }
             }}
           />
-        )}
-        {activeTab === 2 && (
-          <TicketProgress tickets={tickets} onRefresh={refreshData} isCompact={false} />
         )}
       </Box>
     </Box>

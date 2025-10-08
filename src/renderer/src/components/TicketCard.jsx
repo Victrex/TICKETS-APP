@@ -7,10 +7,10 @@ import {
   PlayCircle,
   PauseCircle,
   XCircle,
-  Flag,
-  Calendar,
-  Hash
+  Hash,
+  MoreHorizontal
 } from 'lucide-react'
+import { useMemo } from 'react'
 
 const TicketCard = ({ ticket, onClick }) => {
   // Configuración de estados
@@ -64,6 +64,28 @@ const TicketCard = ({ ticket, onClick }) => {
   const status = statusConfig[ticket.status] || statusConfig['1']
   const priority = priorityConfig[ticket.priority] || priorityConfig['1']
   const StatusIcon = status.icon
+
+  // Sanitizar / transformar descripción HTML (quitar imágenes y estilizar truncado)
+  const { sanitizedHTML, truncated } = useMemo(() => {
+    if (!ticket.description) return { sanitizedHTML: '', truncated: false }
+    let html = ticket.description
+    // Eliminar imágenes
+    html = html.replace(/<img[^>]*>/gi, '')
+    // Eliminar atributos on* (muy básico)
+    html = html.replace(/ on\w+="[^"]*"/gi, '').replace(/ on\w+='[^']*'/gi, '')
+    // Extraer texto plano
+    const temp = document.createElement('div')
+    temp.innerHTML = html
+    const plain = (temp.textContent || temp.innerText || '').replace(/\s+/g, ' ').trim()
+    const LIMIT = 50
+    if (plain.length > LIMIT) {
+      const snippet = plain.slice(0, LIMIT - 1).trimEnd() + '…'
+      // Mostramos solo texto truncado (sin reconstruir HTML para evitar cortes en mitad de etiquetas)
+      return { sanitizedHTML: `<span>${snippet}</span>`, truncated: true }
+    }
+    // Si cabe en 50 caracteres, mostramos versión original sin <img>
+    return { sanitizedHTML: html, truncated: false }
+  }, [ticket.description])
 
   return (
     <div
@@ -122,8 +144,20 @@ const TicketCard = ({ ticket, onClick }) => {
             <span className="font-mono">{ticket.ticket}</span>
           </div>
         )}
-
-        <p className="text-gray-300 text-sm leading-relaxed line-clamp-1">{ticket.description}</p>
+        <div className="flex items-start gap-1">
+          <div
+            className="text-gray-300 text-sm leading-relaxed overflow-hidden break-words max-w-full"
+            style={{ maxHeight: '3.6em' }}
+            dangerouslySetInnerHTML={{ __html: sanitizedHTML }}
+          />
+          {truncated && (
+            <MoreHorizontal
+              size={16}
+              className="text-gray-400 flex-shrink-0 mt-0.5"
+              title="Texto truncado (click para ver más)"
+            />
+          )}
+        </div>
       </div>
 
       {/* Footer Row */}

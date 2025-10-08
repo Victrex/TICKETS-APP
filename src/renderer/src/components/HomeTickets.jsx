@@ -6,7 +6,6 @@ const HomeTickets = () => {
   useEffect(() => {
     const fetchTickets = async () => {
       const tickets = await window.api.getTickets()
-      console.log('Fetched tickets:', tickets)
       setTickets(tickets)
     }
 

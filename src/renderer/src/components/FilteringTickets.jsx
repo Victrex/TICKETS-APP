@@ -40,7 +40,6 @@ const FilteringTickets = ({ setTickets }) => {
   useEffect(() => {
     const fetchStatusList = async () => {
       const status = await window.api.getStatusList()
-      console.log(status[0]?.name)
       setStatusList(status)
       setStatusSelected([status[0]?.name])
     }
@@ -90,7 +89,6 @@ const FilteringTickets = ({ setTickets }) => {
           input={<OutlinedInput id="select-multiple-chip" label="Chip" />}
           {...textFieldProps}
           renderValue={(selected) => {
-            console.log(selected)
             return (
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                 {selected.length > 0 &&

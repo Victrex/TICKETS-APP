@@ -6,6 +6,18 @@ export class TicketService {
     this.initializeTables()
   }
 
+  // Formatea fecha/hora local (hora del sistema) a 'YYYY-MM-DD HH:MM:SS'
+  formatLocalDate(date = new Date()) {
+    const pad = (n) => n.toString().padStart(2, '0')
+    const yyyy = date.getFullYear()
+    const mm = pad(date.getMonth() + 1)
+    const dd = pad(date.getDate())
+    const HH = pad(date.getHours())
+    const MI = pad(date.getMinutes())
+    const SS = pad(date.getSeconds())
+    return `${yyyy}-${mm}-${dd} ${HH}:${MI}:${SS}`
+  }
+
   // Inicializar y migrar tablas
   initializeTables() {
     try {
@@ -14,19 +26,15 @@ export class TicketService {
       const hasCategory = columns.some((col) => col.name === 'category')
 
       if (!hasCategory) {
-        console.log('Agregando columna category a ticket_progress...')
         this.db.exec('ALTER TABLE ticket_progress ADD COLUMN category TEXT DEFAULT "DEV"')
-        console.log('Columna category agregada exitosamente')
       }
 
       // Verificar si la columna progress_date existe
       const hasProgressDate = columns.some((col) => col.name === 'progress_date')
       if (!hasProgressDate) {
-        console.log('Agregando columna progress_date a ticket_progress...')
         this.db.exec(
           'ALTER TABLE ticket_progress ADD COLUMN progress_date DATETIME DEFAULT CURRENT_TIMESTAMP'
         )
-        console.log('Columna progress_date agregada exitosamente')
       }
     } catch (error) {
       console.error('Error en migración de base de datos:', error)
@@ -60,6 +68,16 @@ export class TicketService {
       ticket.is_meeting || 0,
       ticket.category || null
     )
+
+    // Forzar created_at a hora local (evita desfase UTC mostrado en reportes)
+    try {
+      const localNow = this.formatLocalDate()
+      this.db
+        .prepare('UPDATE tickets SET created_at = ?, updated_at = ? WHERE id = ?')
+        .run(localNow, localNow, info.lastInsertRowid)
+    } catch (e) {
+      console.error('No se pudo ajustar created_at a hora local:', e)
+    }
     return { id: info.lastInsertRowid, ...ticket }
   }
 
@@ -114,6 +132,16 @@ export class TicketService {
       progressData.percentage_completed || 0,
       progressData.category || null
     )
+
+    // Ajustar progress_date inmediatamente a hora local
+    try {
+      const localNow = this.formatLocalDate()
+      this.db
+        .prepare('UPDATE ticket_progress SET progress_date = ? WHERE id = ?')
+        .run(localNow, info.lastInsertRowid)
+    } catch (e) {
+      console.error('No se pudo ajustar progress_date a hora local:', e)
+    }
     return { id: info.lastInsertRowid, ...progressData }
   }
 
@@ -239,5 +267,93 @@ export class TicketService {
     `
       )
       .all()
+  }
+
+  // Reporte dinámico
+  getReportData(params = {}) {
+    const {
+      mode = 'summary',
+      startDate,
+      endDate,
+      statusIds = [],
+      categoryIds = [],
+      includeTicketsWithoutProgress = true
+    } = params
+
+    if (!startDate || !endDate) return []
+
+    if (mode === 'detail') {
+      // Detalle por progreso (usar fallback a created_at si progress_date es NULL)
+      // Usar COALESCE directo; evitar NULLIF con "" (comillas dobles interpretadas como identificador en SQLite)
+      const whereParts = ['COALESCE(p.progress_date, p.created_at) BETWEEN ? AND ?']
+      const values = [startDate + ' 00:00:00', endDate + ' 23:59:59']
+      if (statusIds.length) {
+        whereParts.push(`t.status IN (${statusIds.map(() => '?').join(',')})`)
+        values.push(...statusIds)
+      }
+      if (categoryIds.length) {
+        whereParts.push(`t.category IN (${categoryIds.map(() => '?').join(',')})`)
+        values.push(...categoryIds)
+      }
+
+      const sql = `
+        SELECT 
+          p.id,
+          t.id as ticket_id,
+          t.ticket as ticket_code,
+          t.title,
+          COALESCE(p.progress_date, p.created_at) as progress_date,
+          p.progress_description,
+          p.hours_worked,
+          p.percentage_completed,
+          c.name as category_name
+        FROM ticket_progress p
+        JOIN tickets t ON p.ticket_id = t.id
+        LEFT JOIN categories c ON p.category = c.id
+        WHERE ${whereParts.join(' AND ')}
+        ORDER BY COALESCE(p.progress_date, p.created_at) DESC
+      `
+      return this.db.prepare(sql).all(...values)
+    }
+
+    // Resumen por ticket
+    const whereParts = ['t.created_at BETWEEN ? AND ?']
+    const values = [startDate + ' 00:00:00', endDate + ' 23:59:59']
+    if (statusIds.length) {
+      whereParts.push(`t.status IN (${statusIds.map(() => '?').join(',')})`)
+      values.push(...statusIds)
+    }
+    if (categoryIds.length) {
+      whereParts.push(`t.category IN (${categoryIds.map(() => '?').join(',')})`)
+      values.push(...categoryIds)
+    }
+
+    let joinProgress = 'LEFT JOIN ticket_progress p ON t.id = p.ticket_id'
+    if (!includeTicketsWithoutProgress) {
+      joinProgress = 'JOIN ticket_progress p ON t.id = p.ticket_id'
+    }
+
+    const sql = `
+      SELECT 
+        t.id,
+        t.title,
+        t.ticket,
+        t.priority,
+        s.name as status_name,
+        cat.name as category_name,
+        t.time_estimate,
+        t.time_recorded,
+        COALESCE(SUM(p.hours_worked),0) as total_hours,
+        COALESCE(MAX(p.percentage_completed),0) as last_percentage,
+        COUNT(p.id) as progress_entries
+      FROM tickets t
+      ${joinProgress}
+      LEFT JOIN status s ON t.status = s.id
+      LEFT JOIN categories cat ON t.category = cat.id
+      WHERE ${whereParts.join(' AND ')}
+      GROUP BY t.id
+      ORDER BY t.created_at DESC
+    `
+    return this.db.prepare(sql).all(...values)
   }
 }
