@@ -36,7 +36,7 @@ import {
   Edit as EditIcon
 } from '@mui/icons-material'
 import PropTypes from 'prop-types'
-import { Rocket } from 'lucide-react'
+import { Rocket, Trash } from 'lucide-react'
 import { AppContext } from '../context/AppContext'
 import ZenMode from './ZenMode'
 import ProgressDialog from './ProgressDialog'
@@ -428,16 +428,60 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
   }
 
   const handleContinueProgress = async (progressIdToContinue) => {
-    setIsNewProgress(false)
-    setProgressId(progressIdToContinue)
-    setIsZenMode(true)
+    try {
+      // Buscar el progreso original
+      const original = ticketProgress.find((p) => p.id === progressIdToContinue)
+      if (!original) return
 
-    if (window.api?.setMode) {
-      const currentMode = await window.api.getCurrentMode()
-      if (currentMode === 'panel' || currentMode === 'normal') {
-        window.api.setMode('zen')
-        setCurrentMode('zen')
+      const originalDate = new Date(original.progress_date)
+      const today = new Date()
+      const isSameDay =
+        originalDate.getFullYear() === today.getFullYear() &&
+        originalDate.getMonth() === today.getMonth() &&
+        originalDate.getDate() === today.getDate()
+
+      let newProgressId = progressIdToContinue
+
+      // Si es un día distinto, crear un nuevo progreso clonando descripción y categoría
+      if (!isSameDay) {
+        try {
+          const clone = await window.api.addTicketProgress({
+            ticket_id: ticket.id,
+            progress_description: original.progress_description,
+            hours_worked: 0,
+            percentage_completed: original.percentage_completed || 0,
+            category: original.category || null
+          })
+          newProgressId = clone?.id || progressIdToContinue
+          // Refrescar lista de progresos para reflejar el nuevo
+          await loadTicketProgress()
+        } catch (e) {
+          console.error('Error clonando progreso para nuevo día:', e)
+        }
       }
+
+      setIsNewProgress(false)
+      setProgressId(newProgressId)
+      setIsZenMode(true)
+
+      if (window.api?.setMode) {
+        const currentMode = await window.api.getCurrentMode()
+        if (currentMode === 'panel' || currentMode === 'normal') {
+          window.api.setMode('zen')
+          setCurrentMode('zen')
+        }
+      }
+    } catch (err) {
+      console.error('Error al continuar progreso:', err)
+    }
+  }
+
+  const handleDeleteProgress = async (progressIdToDelete) => {
+    try {
+      await window.api.deleteProgress(progressIdToDelete)
+      loadTicketProgress()
+    } catch (error) {
+      console.error('Error deleting progress:', error)
     }
   }
 
@@ -924,6 +968,17 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
                       <Table stickyHeader size={isPanelMode ? 'small' : 'medium'}>
                         <TableHead>
                           <TableRow>
+
+                            <TableCell
+                              sx={{
+                                background: '#1f2937',
+                                color: '#ffffff',
+                                fontWeight: 600,
+                                borderBottom: '1px solid rgba(75, 85, 99, 0.3)'
+                              }}
+                            >
+                              Fecha
+                            </TableCell>
                             <TableCell
                               sx={{
                                 background: '#1f2937',
@@ -1003,25 +1058,25 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
                                   '&:hover': { backgroundColor: '#282C34' }
                                 }}
                               >
-                                {/* <TableCell
-                              sx={{
-                                color: '#ffffff',
-                                borderBottom: '1px solid rgba(75, 85, 99, 0.2)'
-                              }}
-                            >
-                              <Typography
-                                variant="body2"
-                                sx={{ fontSize: isPanelMode ? '0.75rem' : '0.875rem' }}
-                              >
-                                {new Date(progress.progress_date).toLocaleDateString('es-ES', {
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit'
-                                })}
-                              </Typography>
-                            </TableCell> */}
+                                <TableCell
+                                  sx={{
+                                    color: '#ffffff',
+                                    borderBottom: '1px solid rgba(75, 85, 99, 0.2)'
+                                  }}
+                                >
+                                  <Typography
+                                    variant="body2"
+                                    sx={{ fontSize: isPanelMode ? '0.75rem' : '0.875rem' }}
+                                  >
+                                    {new Date(progress.progress_date).toLocaleDateString('es-ES', {
+                                      year: 'numeric',
+                                      month: 'short',
+                                      day: 'numeric',
+                                      hour: '2-digit',
+                                      minute: '2-digit'
+                                    })}
+                                  </Typography>
+                                </TableCell>
                                 <TableCell sx={{ borderBottom: '1px solid rgba(75, 85, 99, 0.2)' }}>
                                   <Chip
                                     label={getCategoryLabel(progress.category_name || 'DEV')}
@@ -1110,6 +1165,23 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
                                         }}
                                       >
                                         <Rocket size={18} />
+                                      </IconButton>
+                                    </Tooltip>
+                                    <Tooltip title="Eliminar progreso">
+                                      <IconButton
+                                        onClick={() => handleDeleteProgress(progress.id)}
+                                        size="small"
+                                        sx={{
+                                          color: '#ef4444',
+                                          transition: 'all 0.3s ease',
+                                          '&:hover': {
+                                            color: '#f87171',
+                                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                                            transform: 'scale(1.1)'
+                                          }
+                                        }}
+                                      >
+                                        <Trash size={18} sx={{ fontSize: 18 }} />
                                       </IconButton>
                                     </Tooltip>
                                   </Box>

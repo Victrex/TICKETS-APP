@@ -1,6 +1,5 @@
 import { useEffect, useContext, useCallback } from 'react'
 import PriorityQueue from './PriorityQueue'
-import TicketProgress from './TicketProgress'
 import AllTickets from './AllTickets'
 import PendingTickets from './PendingTickets'
 import TicketDetails from './TicketDetails'
@@ -301,7 +300,7 @@ const TicketManager = () => {
             }}
             onDeleteTicket={async (ticketId) => {
               try {
-                await window.api.deleteTicketById(ticketId)
+                await window.api.deleteTicket(ticketId)
                 refreshData()
               } catch (error) {
                 console.error('Error deleting ticket:', error)

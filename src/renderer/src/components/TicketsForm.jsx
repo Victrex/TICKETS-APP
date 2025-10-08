@@ -90,7 +90,7 @@ const TicketsForm = ({ open, setOpen }) => {
         }
       } else {
         payload = {
-          title: isDone ? categoryNameForTitle : values.title,
+          title: values.title,
           description: values.description,
           ticket: values.ticket || null,
           status: parseInt(values.status, 10),
@@ -139,9 +139,11 @@ const TicketsForm = ({ open, setOpen }) => {
               ticket_id: response.id,
               progress_description: plain,
               hours_worked: hours,
-              time_recorded: timeRecorded,
-              percentage_completed: 100,
-              category: categoryId
+              time_recorded: `${whole.toString().padStart(2, '0')}:${minutes
+                .toString()
+                .padStart(2, '0')}:00`,
+              category: categoryId,
+              percentage_completed: 100
             })
           } catch (pErr) {
             console.error('Error creando progreso automático:', pErr)

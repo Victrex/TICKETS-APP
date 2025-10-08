@@ -287,8 +287,7 @@ const PriorityItem = ({
           ...cardStyle,
           position: 'relative',
           padding: '0px !important',
-          paddingLeft: '8px',
-          '& .css-1unc5ft-MuiCardContent-root': {
+          '& .MuiCardContent-root': {
             padding: '0px !important'
           },
           '::before': {

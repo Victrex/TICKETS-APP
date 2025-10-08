@@ -24,6 +24,7 @@ const ZenMode = ({ ticket, isNewProgress = true, progressId }) => {
         setIsLoadingProgress(true)
         try {
           const progressData = await window.api.getTicketProgressById(progressId)
+          console.log(progressData)
           if (progressData && progressData.time_recorded) {
             // Convertir time_recorded (HH:MM:SS) a segundos totales
             const timeParts = progressData.time_recorded.split(':')
