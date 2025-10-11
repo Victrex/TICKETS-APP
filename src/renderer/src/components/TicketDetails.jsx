@@ -54,6 +54,7 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
   const [newProgressDescription, setNewProgressDescription] = useState('')
   const [newProgressHours, setNewProgressHours] = useState('')
   const [newProgressCategory, setNewProgressCategory] = useState(0)
+  const [newProgressDate, setNewProgressDate] = useState(new Date().toISOString().split('T')[0])
   const [isEditingProgress, setIsEditingProgress] = useState(false)
   const [editingProgressId, setEditingProgressId] = useState(null)
   const { isZenMode, setIsZenMode, setCurrentMode } = useContext(AppContext)
@@ -210,6 +211,12 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
     setNewProgressDescription(progress.progress_description || '')
     setNewProgressHours(progress.hours_worked || '')
     setNewProgressCategory(progress.category || 0)
+    // Extraer solo la fecha (YYYY-MM-DD) del formato 'YYYY-MM-DD HH:MM:SS' o 'YYYY-MM-DDTHH:MM:SS'
+    setNewProgressDate(
+      progress.progress_date
+        ? progress.progress_date.split(/[T\s]/)[0]
+        : new Date().toISOString().split('T')[0]
+    )
     setProgressDialogOpen(true)
   }
 
@@ -219,6 +226,16 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
     }
     const hours = Math.floor(newProgressHours)
     const minutes = Math.floor((newProgressHours - hours) * 60)
+
+    // Convertir fecha YYYY-MM-DD a formato local con hora actual
+    const formatProgressDate = (dateStr) => {
+      const now = new Date()
+      const pad = (n) => n.toString().padStart(2, '0')
+      return `${dateStr} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+    }
+
+    const formattedDate = formatProgressDate(newProgressDate)
+
     try {
       if (isEditingProgress) {
         // Actualizar progreso existente
@@ -228,7 +245,8 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
           time_recorded: `${hours.toString().padStart(2, '0')}:${minutes
             .toString()
             .padStart(2, '0')}:00`,
-          category: newProgressCategory
+          category: newProgressCategory,
+          progress_date: formattedDate
         })
       } else {
         // Agregar nuevo progreso
@@ -240,13 +258,15 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
             .toString()
             .padStart(2, '0')}:00`,
           category: newProgressCategory,
-          percentage_completed: Math.min(ticket.status === 2 ? 100 : 75, 100)
+          percentage_completed: Math.min(ticket.status === 2 ? 100 : 75, 100),
+          progress_date: formattedDate
         })
       }
 
       setNewProgressDescription('')
       setNewProgressHours('')
       setNewProgressCategory(0)
+      setNewProgressDate(new Date().toISOString().split('T')[0])
       setIsEditingProgress(false)
       setEditingProgressId(null)
       setProgressDialogOpen(false)
@@ -263,6 +283,7 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
     setNewProgressDescription('')
     setNewProgressHours('')
     setNewProgressCategory(0)
+    setNewProgressDate(new Date().toISOString().split('T')[0])
   }
 
   const handleCompleteTicket = async () => {
@@ -906,7 +927,7 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
                       >
                         {isPanelMode ? 'Agregar' : 'Agregar Progreso'}
                       </Button>
-                      {currentTicket?.status !== 2 && (
+                      {currentTicket?.status !== 3 && (
                         <Button
                           variant="contained"
                           size={isPanelMode ? 'small' : 'medium'}
@@ -968,7 +989,6 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
                       <Table stickyHeader size={isPanelMode ? 'small' : 'medium'}>
                         <TableHead>
                           <TableRow>
-
                             <TableCell
                               sx={{
                                 background: '#1f2937',
@@ -1252,6 +1272,8 @@ const TicketDetails = ({ ticket, onBack, onTicketUpdate }) => {
             setDescription={setNewProgressDescription}
             hours={newProgressHours}
             setHours={setNewProgressHours}
+            progressDate={newProgressDate}
+            setProgressDate={setNewProgressDate}
             categories={categories}
             onSubmit={handleAddProgress}
           />

@@ -9,6 +9,10 @@ const ticketsRoutes = () => {
     return ticketService.getTickets()
   })
 
+  ipcMain.handle('get-ticket-by-id', (event, id) => {
+    return ticketService.getTicketById(id)
+  })
+
   ipcMain.handle('get-status-list', () => {
     return ticketService.getStatusList()
   })

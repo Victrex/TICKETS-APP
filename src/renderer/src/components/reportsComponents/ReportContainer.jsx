@@ -14,7 +14,8 @@ import {
   TableRow,
   Stack,
   useTheme,
-  useMediaQuery
+  useMediaQuery,
+  Link
 } from '@mui/material'
 // (Eliminados ExpandMoreIcon / ExpandLessIcon no usados)
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
@@ -22,6 +23,7 @@ import dayjs from 'dayjs'
 import 'dayjs/locale/es'
 import ReportFilters from './ReportFilters'
 import ReportActions from './ReportActions'
+import TicketsForm from '../TicketsForm'
 import { AppContext } from '../../context/AppContext'
 // ====================== Helpers restaurados ======================
 function applyCustomColumn(data, customColumn) {
@@ -57,7 +59,9 @@ const ReportContainer = () => {
   const [customColumn] = useState(null) // desactivado setCustomColumn por no usarse aún
   const [exportInfo, setExportInfo] = useState({ open: false, path: '', error: '' })
   const [showZeros] = useState(false)
-  const { setMainView } = useContext(AppContext)
+  const [stickyColumns, setStickyColumns] = useState(true) // Estado para controlar sticky de "Actividades Ejecutadas"
+  const [showHistoricalForm, setShowHistoricalForm] = useState(false) // Estado para mostrar formulario de ticket histórico
+  const { setMainView, setSelectedTicket, setShowDetails } = useContext(AppContext)
   // Configuración fija de columnas (mantener consistencia con uso posterior)
   const categoryColWidth = 140
   const detailColMin = 320
@@ -94,6 +98,24 @@ const ReportContainer = () => {
       setError('Error cargando datos')
     } finally {
       setLoading(false)
+    }
+  }
+
+  // Función para navegar al detalle del ticket
+  const handleTicketClick = async (ticketId) => {
+    try {
+      // Obtener el ticket completo del backend
+      const ticket = await window.api.getTicketById(ticketId)
+      if (ticket) {
+        // Establecer el ticket seleccionado
+        setSelectedTicket(ticket)
+        // Mostrar la vista de detalles
+        setShowDetails(true)
+        // Cambiar a la vista de tickets (esto renderiza TicketManager)
+        setMainView('tickets')
+      }
+    } catch (error) {
+      console.error('Error obteniendo ticket:', error)
     }
   }
 
@@ -137,6 +159,7 @@ const ReportContainer = () => {
       ? `${t.category}: ${baseDescription}` // usar nombre de categoría, sin número ni sufijo
       : `${t.ticket_code}: ${baseDescription} T${t.ticket_code}`
     const row = {
+      ticket_id: t.ticket_id, // Agregar ticket_id para navegación
       category: t.category,
       detail: detailText
     }
@@ -473,6 +496,9 @@ const ReportContainer = () => {
           disabledLoad={false}
           onExport={exportExcel}
           disabledExport={!preparedRows.length}
+          onCreateHistorical={() => setShowHistoricalForm(true)}
+          stickyColumns={stickyColumns}
+          onStickyToggle={(e) => setStickyColumns(e.target.checked)}
         />
       </Paper>
       {showFilters && (
@@ -547,10 +573,10 @@ const ReportContainer = () => {
                     align="left"
                     sx={{
                       top: 0,
-                      position: 'sticky',
+                      position: stickyColumns ? 'sticky' : 'static',
                       textAlign: 'center',
-                      left: 0,
-                      zIndex: 4,
+                      left: stickyColumns ? 0 : 'auto',
+                      zIndex: stickyColumns ? 4 : 1,
                       background: '#1f2937',
                       color: '#fff',
                       fontWeight: 600,
@@ -639,9 +665,9 @@ const ReportContainer = () => {
                     align="left"
                     sx={{
                       top: 32,
-                      position: 'sticky',
-                      left: 0,
-                      zIndex: 3,
+                      position: stickyColumns ? 'sticky' : 'static',
+                      left: stickyColumns ? 0 : 'auto',
+                      zIndex: stickyColumns ? 3 : 1,
                       background: '#1f2937',
                       color: '#fff',
                       fontSize: 12,
@@ -656,9 +682,9 @@ const ReportContainer = () => {
                     align="left"
                     sx={{
                       top: 32,
-                      position: 'sticky',
-                      left: categoryColWidth,
-                      zIndex: 3,
+                      position: stickyColumns ? 'sticky' : 'static',
+                      left: stickyColumns ? categoryColWidth : 'auto',
+                      zIndex: stickyColumns ? 3 : 1,
                       background: '#1f2937',
                       color: '#fff',
                       fontSize: 12,
@@ -722,8 +748,13 @@ const ReportContainer = () => {
                           key={c.field}
                           align={isDay ? 'center' : cIdx < 2 ? 'left' : 'right'}
                           sx={{
-                            position: cIdx < 2 ? 'sticky' : 'static',
-                            left: cIdx === 0 ? 0 : cIdx === 1 ? categoryColWidth : 'auto',
+                            position: cIdx < 2 && stickyColumns ? 'sticky' : 'static',
+                            left:
+                              cIdx === 0 && stickyColumns
+                                ? 0
+                                : cIdx === 1 && stickyColumns
+                                  ? categoryColWidth
+                                  : 'auto',
                             background: bgColor,
                             color:
                               isDay && isFree
@@ -741,7 +772,29 @@ const ReportContainer = () => {
                             overflow: cIdx === 1 ? 'hidden' : 'visible'
                           }}
                         >
-                          {isDay ? (val > 0 ? val : showZeros ? 0 : '') : val}
+                          {cIdx === 1 && r.ticket_id ? (
+                            <Link
+                              component="button"
+                              onClick={() => handleTicketClick(r.ticket_id)}
+                              sx={{
+                                color: '#3b82f6',
+                                textDecoration: 'none',
+                                cursor: 'pointer',
+                                '&:hover': {
+                                  textDecoration: 'underline',
+                                  color: '#60a5fa'
+                                },
+                                fontSize: 12,
+                                textAlign: 'left',
+                                display: 'block',
+                                width: '100%'
+                              }}
+                            >
+                              {val}
+                            </Link>
+                          ) : (
+                            <>{isDay ? (val > 0 ? val : showZeros ? 0 : '') : val}</>
+                          )}
                         </TableCell>
                       )
                     })}
@@ -754,9 +807,9 @@ const ReportContainer = () => {
                       colSpan={2}
                       align="left"
                       sx={{
-                        position: 'sticky',
-                        left: 0,
-                        zIndex: 2,
+                        position: stickyColumns ? 'sticky' : 'static',
+                        left: stickyColumns ? 0 : 'auto',
+                        zIndex: stickyColumns ? 2 : 1,
                         background: '#111827',
                         color: '#fff',
                         fontWeight: 700,
@@ -839,6 +892,12 @@ const ReportContainer = () => {
             </Button>
           ) : null
         }
+      />
+      <TicketsForm
+        open={showHistoricalForm}
+        setOpen={setShowHistoricalForm}
+        isHistorical={true}
+        onTicketCreated={loadData}
       />
     </Box>
   )

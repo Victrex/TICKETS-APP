@@ -1,12 +1,35 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import icon from '../../resources/icon.png?asset'
+// Usar siempre el mismo PNG como fuente única de icono (electron-builder lo reutiliza para cada plataforma)
+import { join as joinPath } from 'path'
+const icon = joinPath(__dirname, '../../resources/icon.png')
 import Database from 'better-sqlite3'
 import ticketsRoutes from './api/tickets.routes'
 import { screen } from 'electron'
+import { existsSync, mkdirSync, copyFileSync } from 'fs'
 
-const db = new Database('mydb.sqlite')
+// Ubicación persistente de la base de datos en userData (no se borra al reinstalar)
+// Windows: C:\Users\<Usuario>\AppData\Roaming\TickCoders\
+// macOS: ~/Library/Application Support/TickCoders/
+// Linux: ~/.config/TickCoders/
+const userDataPath = app.getPath('userData')
+if (!existsSync(userDataPath)) {
+  mkdirSync(userDataPath, { recursive: true })
+}
+const dbPath = join(userDataPath, 'mydb.sqlite')
+
+// Migración automática: si existe mydb.sqlite en el directorio viejo (raíz) y no en el nuevo, copiarlo
+const oldDbPath = 'mydb.sqlite'
+if (existsSync(oldDbPath) && !existsSync(dbPath)) {
+  try {
+    copyFileSync(oldDbPath, dbPath)
+  } catch (err) {
+    console.error('Error migrando base de datos:', err)
+  }
+}
+
+const db = new Database(dbPath)
 
 db.prepare(
   `CREATE TABLE IF NOT EXISTS tickets (
@@ -270,8 +293,9 @@ function createWindow() {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
-  // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  // Alinear AppUserModelID y nombre con electron-builder (TickCoders)
+  electronApp.setAppUserModelId('com.tickcoders.app')
+  app.setName('TickCoders')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.

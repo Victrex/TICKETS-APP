@@ -24,6 +24,8 @@ const ProgressDialog = ({
   setDescription,
   hours,
   setHours,
+  progressDate,
+  setProgressDate,
   categories,
   onSubmit
 }) => {
@@ -121,6 +123,54 @@ const ProgressDialog = ({
                 </MenuItem>
               ))}
             </Select>
+          </Box>
+
+          {/* Fecha del progreso */}
+          <Box>
+            <Typography
+              variant="subtitle2"
+              sx={{
+                color: 'rgba(255, 255, 255, 0.9)',
+                fontWeight: 600,
+                mb: 1.5,
+                fontSize: '0.875rem'
+              }}
+            >
+              Fecha del progreso
+            </Typography>
+            <TextField
+              fullWidth
+              type="date"
+              value={progressDate || new Date().toISOString().split('T')[0]}
+              onChange={(e) => setProgressDate(e.target.value)}
+              InputLabelProps={{
+                shrink: true
+              }}
+              inputProps={{
+                max: new Date().toISOString().split('T')[0]
+              }}
+              sx={{
+                '& .MuiOutlinedInput-root': {
+                  color: 'rgba(255, 255, 255, 0.9)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                  borderRadius: '8px',
+                  '& fieldset': {
+                    borderColor: 'rgba(59, 130, 246, 0.2)',
+                    borderWidth: '1px'
+                  },
+                  '&:hover fieldset': {
+                    borderColor: 'rgba(59, 130, 246, 0.4)'
+                  },
+                  '&.Mui-focused fieldset': {
+                    borderColor: 'rgba(59, 130, 246, 0.6)',
+                    borderWidth: '2px'
+                  },
+                  '& .MuiInputBase-input': {
+                    py: 1.5
+                  }
+                }
+              }}
+            />
           </Box>
 
           {/* Descripción del progreso */}
@@ -294,6 +344,8 @@ ProgressDialog.propTypes = {
   setDescription: PropTypes.func.isRequired,
   hours: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   setHours: PropTypes.func.isRequired,
+  progressDate: PropTypes.string.isRequired,
+  setProgressDate: PropTypes.func.isRequired,
   categories: PropTypes.array,
   onSubmit: PropTypes.func.isRequired
 }

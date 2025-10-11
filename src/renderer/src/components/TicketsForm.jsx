@@ -40,11 +40,12 @@ DescriptionField.propTypes = {
   isMeeting: PropTypes.bool
 }
 
-const TicketsForm = ({ open, setOpen }) => {
+const TicketsForm = ({ open, setOpen, isHistorical = false, onTicketCreated }) => {
   const [statusList, setStatusList] = useState([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isMeeting, setIsMeeting] = useState(false)
   const [categories, setCategories] = useState([])
+  const [historicalDate, setHistoricalDate] = useState('')
   const { setPriorityQueue, setTickets } = useContext(AppContext)
 
   useEffect(() => {
@@ -71,10 +72,9 @@ const TicketsForm = ({ open, setOpen }) => {
     try {
       setIsSubmitting(true)
       let payload = {}
-      // Determinar título dinámico si es reunión o estado Hecho (3)
+      // Determinar título dinámico si es reunión
       const selectedCategory = categories.find((c) => String(c.id) === String(values.category))
       const categoryNameForTitle = selectedCategory?.name || 'Sin Categoría'
-      const isDone = values.status === '3' || values.status === 3
 
       if (values.isMeeting) {
         payload = {
@@ -93,7 +93,7 @@ const TicketsForm = ({ open, setOpen }) => {
           title: values.title,
           description: values.description,
           ticket: values.ticket || null,
-          status: parseInt(values.status, 10),
+          status: isHistorical ? 3 : parseInt(values.status, 10),
           priority: parseInt(values.priority, 10),
           time_estimate: parseFloat(values.time_estimate) || null,
           time_recorded: parseFloat(values.time_estimate) || null,
@@ -102,16 +102,33 @@ const TicketsForm = ({ open, setOpen }) => {
         }
       }
 
-      // Validar tiempo estimado requerido para reuniones o estados Hecho / Cancelado
-      const needsTime = values.isMeeting || values.status === '3' || values.status === '5'
+      // Validar tiempo estimado requerido para reuniones, tickets históricos o estados Hecho / Cancelado
+      const needsTime =
+        values.isMeeting || isHistorical || values.status === '3' || values.status === '5'
       if (needsTime && !values.time_estimate) {
         console.warn('Tiempo estimado requerido para este tipo de ticket.')
         setIsSubmitting(false)
         setSubmitting(false)
         return
       }
+
+      // Validar fecha requerida para tickets históricos
+      if (isHistorical && !historicalDate) {
+        console.warn('Debe seleccionar una fecha para el ticket histórico.')
+        setIsSubmitting(false)
+        setSubmitting(false)
+        return
+      }
+
       try {
+        // Si es histórico, agregar la fecha personalizada al payload con formato completo
+        if (isHistorical && historicalDate) {
+          payload.created_at = `${historicalDate} 00:00:00`
+        }
+
+
         const response = await window.api.createTicket(payload)
+
         if (payload.status === 1 || payload.status === 2) {
           try {
             await window.api.addToQueue(response.id)
@@ -131,11 +148,9 @@ const TicketsForm = ({ open, setOpen }) => {
             // Construir time_recorded HH:MM:SS si hay horas decimales
             const whole = Math.floor(hours)
             const minutes = Math.round((hours - whole) * 60)
-            const timeRecorded = `${whole.toString().padStart(2, '0')}:${minutes
-              .toString()
-              .padStart(2, '0')}:00`
             const categoryId = payload.category || values.category || null
-            await window.api.addTicketProgress({
+
+            const progressPayload = {
               ticket_id: response.id,
               progress_description: plain,
               hours_worked: hours,
@@ -143,8 +158,15 @@ const TicketsForm = ({ open, setOpen }) => {
                 .toString()
                 .padStart(2, '0')}:00`,
               category: categoryId,
-              percentage_completed: 100
-            })
+              percentage_completed: 100,
+              ...(isHistorical && historicalDate
+                ? { progress_date: `${historicalDate} 00:00:00` }
+                : {})
+            }
+
+
+            await window.api.addTicketProgress(progressPayload)
+
           } catch (pErr) {
             console.error('Error creando progreso automático:', pErr)
           }
@@ -156,7 +178,14 @@ const TicketsForm = ({ open, setOpen }) => {
         } catch (tErr) {
           console.error('Error refrescando lista de tickets:', tErr)
         }
+
+        // Llamar callback si fue proporcionado (para reportes históricos)
+        if (onTicketCreated) {
+          await onTicketCreated()
+        }
+
         resetForm()
+        setHistoricalDate('')
         setOpen(false)
       } catch (err) {
         console.error('Error creando ticket:', err)
@@ -173,7 +202,10 @@ const TicketsForm = ({ open, setOpen }) => {
     <Drawer
       anchor="right"
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => {
+        setHistoricalDate('')
+        setOpen(false)
+      }}
       PaperProps={{
         sx: {
           backgroundColor: '#282C34 !important',
@@ -189,7 +221,7 @@ const TicketsForm = ({ open, setOpen }) => {
       }}
     >
       <Typography variant="h6" component="h2" gutterBottom>
-        Crear Ticket
+        {isHistorical ? 'Crear Ticket Histórico' : 'Crear Ticket'}
       </Typography>
       <Formik
         validateOnChange={false}
@@ -197,7 +229,7 @@ const TicketsForm = ({ open, setOpen }) => {
         initialValues={{
           title: '',
           description: '',
-          status: '1',
+          status: isHistorical ? '3' : '1',
           ticket: '',
           time_estimate: '',
           priority: '1',
@@ -280,6 +312,23 @@ const TicketsForm = ({ open, setOpen }) => {
                 onChange={setDescription}
                 isMeeting={values.isMeeting}
               />
+              {isHistorical && (
+                <MemoTextField
+                  label="Fecha del Ticket"
+                  variant="outlined"
+                  type="date"
+                  onChange={(e) => setHistoricalDate(e.target.value)}
+                  value={historicalDate}
+                  name="historicalDate"
+                  {...textFieldProps}
+                  InputLabelProps={{
+                    shrink: true
+                  }}
+                  inputProps={{
+                    max: new Date().toISOString().split('T')[0]
+                  }}
+                />
+              )}
 
               <MemoTextField
                 select
@@ -305,7 +354,7 @@ const TicketsForm = ({ open, setOpen }) => {
                   ))}
               </MemoTextField>
 
-              {!values.isMeeting && (
+              {!values.isMeeting && !isHistorical && (
                 <>
                   <MemoTextField
                     select
@@ -413,7 +462,9 @@ const TicketsForm = ({ open, setOpen }) => {
 
 TicketsForm.propTypes = {
   open: PropTypes.bool.isRequired,
-  setOpen: PropTypes.func.isRequired
+  setOpen: PropTypes.func.isRequired,
+  isHistorical: PropTypes.bool,
+  onTicketCreated: PropTypes.func
 }
 
 export default TicketsForm

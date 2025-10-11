@@ -45,6 +45,10 @@ export class TicketService {
     return this.db.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all()
   }
 
+  getTicketById(id) {
+    return this.db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)
+  }
+
   getStatusList() {
     return this.db.prepare('SELECT * FROM status').all()
   }
@@ -54,6 +58,7 @@ export class TicketService {
   }
 
   createTicket(ticket) {
+
     const stmt = this.db.prepare(
       'INSERT INTO tickets (title, description, ticket, status, priority, time_estimate, time_recorded, is_meeting, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )
@@ -69,20 +74,23 @@ export class TicketService {
       ticket.category || null
     )
 
-    // Forzar created_at a hora local (evita desfase UTC mostrado en reportes)
+
+    // Usar fecha personalizada si se proporciona (para tickets históricos) o hora local actual
     try {
-      const localNow = this.formatLocalDate()
+      const targetDate = ticket.created_at || this.formatLocalDate()
+      
       this.db
         .prepare('UPDATE tickets SET created_at = ?, updated_at = ? WHERE id = ?')
-        .run(localNow, localNow, info.lastInsertRowid)
+        .run(targetDate, targetDate, info.lastInsertRowid)
+      
     } catch (e) {
-      console.error('No se pudo ajustar created_at a hora local:', e)
+      console.error('❌ BACKEND - Error al ajustar created_at:', e)
     }
     return { id: info.lastInsertRowid, ...ticket }
   }
 
   updateTicket(ticket) {
-    return this.db
+    const result = this.db
       .prepare(
         'UPDATE tickets SET title = ?, description = ?, ticket = ?, status = ?, priority = ?, time_estimate = ?, time_recorded = ?, is_meeting = ?, category = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
       )
@@ -94,10 +102,11 @@ export class TicketService {
         ticket.priority,
         ticket.time_estimate,
         ticket.time_recorded,
-        ticket.id,
         ticket.is_meeting,
-        ticket.category
+        ticket.category,
+        ticket.id
       )
+    return result
   }
 
   updateTicketById(id, updates) {
@@ -121,8 +130,10 @@ export class TicketService {
 
   // Métodos para manejar progresos
   addTicketProgress(progressData) {
+    const progressDate = progressData.progress_date || this.formatLocalDate()
+
     const stmt = this.db.prepare(
-      'INSERT INTO ticket_progress (ticket_id, progress_description, hours_worked, time_recorded, percentage_completed, category) VALUES (?, ?, ?, ?, ?, ?)'
+      'INSERT INTO ticket_progress (ticket_id, progress_description, hours_worked, time_recorded, percentage_completed, category, progress_date) VALUES (?, ?, ?, ?, ?, ?, ?)'
     )
     const info = stmt.run(
       progressData.ticket_id,
@@ -130,19 +141,10 @@ export class TicketService {
       progressData.hours_worked || 0,
       progressData.time_recorded || '00:00:00',
       progressData.percentage_completed || 0,
-      progressData.category || null
+      progressData.category || null,
+      progressDate
     )
-
-    // Ajustar progress_date inmediatamente a hora local
-    try {
-      const localNow = this.formatLocalDate()
-      this.db
-        .prepare('UPDATE ticket_progress SET progress_date = ? WHERE id = ?')
-        .run(localNow, info.lastInsertRowid)
-    } catch (e) {
-      console.error('No se pudo ajustar progress_date a hora local:', e)
-    }
-    return { id: info.lastInsertRowid, ...progressData }
+    return { id: info.lastInsertRowid, ...progressData, progress_date: progressDate }
   }
 
   getTicketProgress(ticketId) {
@@ -161,9 +163,10 @@ export class TicketService {
   }
 
   updateProgress(progressId, progressData) {
+    const finalDate = progressData.progress_date || this.formatLocalDate()
     return this.db
       .prepare(
-        'UPDATE ticket_progress SET progress_description = ?, category = ?, hours_worked = ?, time_recorded = ?, percentage_completed = ? WHERE id = ?'
+        'UPDATE ticket_progress SET progress_description = ?, category = ?, hours_worked = ?, time_recorded = ?, percentage_completed = ?, progress_date = ? WHERE id = ?'
       )
       .run(
         progressData.progress_description,
@@ -171,6 +174,7 @@ export class TicketService {
         progressData.hoursWorked || progressData.hours_worked || 0,
         progressData.timeRecorded || progressData.time_recorded || '00:00:00',
         progressData.percentageCompleted || progressData.percentage_completed || 0,
+        finalDate,
         progressId
       )
   }
@@ -302,6 +306,8 @@ export class TicketService {
           t.id as ticket_id,
           t.ticket as ticket_code,
           t.title,
+          p.progress_date as progress_date_original,
+          p.created_at as created_at_original,
           COALESCE(p.progress_date, p.created_at) as progress_date,
           p.progress_description,
           p.hours_worked,
@@ -311,9 +317,10 @@ export class TicketService {
         JOIN tickets t ON p.ticket_id = t.id
         LEFT JOIN categories c ON p.category = c.id
         WHERE ${whereParts.join(' AND ')}
-        ORDER BY COALESCE(p.progress_date, p.created_at) DESC
+        ORDER BY COALESCE(p.progress_date, p.created_at) ASC
       `
-      return this.db.prepare(sql).all(...values)
+      const results = this.db.prepare(sql).all(...values)
+      return results
     }
 
     // Resumen por ticket

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useContext, useEffect } from 'react'
 import PropTypes from 'prop-types'
 import {
   Box,
@@ -26,7 +26,9 @@ import {
   InputLabel,
   Select,
   Grid,
-  InputAdornment
+  InputAdornment,
+  Switch,
+  FormControlLabel
 } from '@mui/material'
 import {
   MoreVert as MoreVertIcon,
@@ -34,17 +36,28 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   Search as SearchIcon,
-  Clear as ClearIcon
+  Clear as ClearIcon,
+  Visibility as VisibilityIcon
 } from '@mui/icons-material'
+import { AppContext } from '../context/AppContext'
+import { textFieldProps } from '../utils/componentsConfig/texfFieldProps'
+import GradientButton from '../utils/CustomButton'
+import RichTextEditor from './RichTextEditor'
 
 const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
+  const { setSelectedTicket, setShowDetails, setActiveTab } = useContext(AppContext)
   const [anchorEl, setAnchorEl] = useState(null)
-  const [selectedTicket, setSelectedTicket] = useState(null)
+  const [menuTicket, setMenuTicket] = useState(null)
   const [editDialog, setEditDialog] = useState(false)
   const [editForm, setEditForm] = useState({
+    id: null,
     title: '',
     description: '',
-    status: 1
+    status: 1,
+    ticket: '',
+    is_meeting: 0,
+    priority: 1,
+    category: 1
   })
 
   // Estados para búsqueda, filtrado y paginación
@@ -53,6 +66,20 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
   const [priorityFilter, setPriorityFilter] = useState('')
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
+  const [categories, setCategories] = useState([])
+
+  // Cargar categorías al montar el componente
+  useEffect(() => {
+    const loadCategories = async () => {
+      try {
+        const cats = await window.api.getCategories()
+        setCategories(cats || [])
+      } catch (error) {
+        console.error('Error loading categories:', error)
+      }
+    }
+    loadCategories()
+  }, [])
 
   // Función para filtrar y buscar tickets
   const filteredTickets = useMemo(() => {
@@ -96,23 +123,23 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
 
   const handleMenuOpen = (event, ticket) => {
     setAnchorEl(event.currentTarget)
-    setSelectedTicket(ticket)
+    setMenuTicket(ticket)
   }
 
   const handleMenuClose = () => {
     setAnchorEl(null)
-    setSelectedTicket(null)
+    setMenuTicket(null)
   }
 
   const handleAddToQueue = async () => {
-    if (!selectedTicket) return
+    if (!menuTicket) return
     try {
-      if (selectedTicket.status === 3) {
+      if (menuTicket.status === 3) {
         // Si el ticket está "Hecho", actualizar su estado a "Pendiente" antes de agregar a la cola
-        await window.api.updateTicketById(selectedTicket.id, { status: 1 })
+        await window.api.updateTicketById(menuTicket.id, { status: 1 })
         await onRefresh()
       }
-      await onAddToQueue(selectedTicket.id)
+      await onAddToQueue(menuTicket.id)
     } catch (error) {
       console.error('Error adding ticket to queue:', error)
     }
@@ -121,9 +148,14 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
 
   const handleEdit = () => {
     setEditForm({
-      title: selectedTicket.title,
-      description: selectedTicket.description || '',
-      status: selectedTicket.status
+      id: menuTicket.id, // Agregar el ID explícitamente
+      title: menuTicket.title,
+      description: menuTicket.description || '',
+      status: menuTicket.status,
+      ticket: menuTicket.ticket || '',
+      is_meeting: menuTicket.is_meeting || 0,
+      priority: menuTicket.priority || 1,
+      category: menuTicket.category || 1
     })
     setEditDialog(true)
     handleMenuClose()
@@ -131,21 +163,26 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
 
   const handleSaveEdit = async () => {
     try {
-      await window.api.updateTicket({
-        ...selectedTicket,
+      const updatedTicket = {
+        ...menuTicket,
         ...editForm
-      })
+      }
+
+      const result = await window.api.updateTicket(updatedTicket)
+      if (result.changes === 0) {
+        console.warn('⚠️ No se actualizó ninguna fila. Verificar si el ID existe o si hay cambios reales.')
+      }
       setEditDialog(false)
       onRefresh()
     } catch (error) {
-      console.error('Error updating ticket:', error)
+      console.error('❌ Error updating ticket:', error)
     }
   }
 
   const handleDelete = async () => {
-    if (!selectedTicket) return
+    if (!menuTicket) return
     try {
-      await window.api.deleteTicket(selectedTicket.id)
+      await window.api.deleteTicket(menuTicket.id)
       onRefresh()
     } catch (error) {
       console.error('Error deleting ticket:', error)
@@ -177,13 +214,24 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
   }
 
   function stripHtmlTagsAndImages(html) {
-    if (!html) return '';
+    if (!html) return ''
     // 1. Elimina imágenes
-    const withoutImages = html.replace(/<img[^>]*>/gi, '');
+    const withoutImages = html.replace(/<img[^>]*>/gi, '')
     // 2. Elimina cualquier etiqueta HTML restante
-    const cleanText = withoutImages.replace(/<[^>]*>?/gm, '');
+    const cleanText = withoutImages.replace(/<[^>]*>?/gm, '')
     // 3. Elimina espacios extras o saltos de línea
-    return cleanText.trim();
+    return cleanText.trim()
+  }
+
+  const handleViewDetails = () => {
+    if (!menuTicket) return
+    // Establecer el ticket seleccionado en el contexto global
+    setSelectedTicket(menuTicket)
+    // Cambiar a la pestaña de detalles (tab 0 = HomeTickets que muestra TicketDetails)
+    setActiveTab(0)
+    // Mostrar la vista de detalles
+    setShowDetails(true)
+    handleMenuClose()
   }
 
   // getPriorityColor removido (estilizado custom aplicado en tabla)
@@ -696,6 +744,10 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
 
       {/* Menu contextual */}
       <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleMenuClose}>
+        <MenuItem onClick={handleViewDetails}>
+          <VisibilityIcon sx={{ mr: 1 }} />
+          Ver Detalles
+        </MenuItem>
         <MenuItem onClick={handleAddToQueue}>
           <QueueIcon sx={{ mr: 1 }} />
           Agregar a Cola
@@ -711,43 +763,157 @@ const AllTickets = ({ tickets, onRefresh, onAddToQueue }) => {
       </Menu>
 
       {/* Dialog de edición */}
-      <Dialog open={editDialog} onClose={() => setEditDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Editar Ticket</DialogTitle>
-        <DialogContent>
-          <TextField
-            fullWidth
-            label="Título"
-            value={editForm.title}
-            onChange={(e) => setEditForm((prev) => ({ ...prev, title: e.target.value }))}
-            margin="normal"
-          />
-          <TextField
-            fullWidth
-            label="Descripción"
-            multiline
-            rows={4}
-            value={editForm.description}
-            onChange={(e) => setEditForm((prev) => ({ ...prev, description: e.target.value }))}
-            margin="normal"
-          />
-          <TextField
-            select
-            fullWidth
-            label="Estado"
-            value={editForm.status}
-            onChange={(e) => setEditForm((prev) => ({ ...prev, status: parseInt(e.target.value) }))}
-            margin="normal"
+      <Dialog
+        open={editDialog}
+        onClose={() => setEditDialog(false)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{
+          sx: {
+            backgroundColor: '#282C34',
+            color: 'white',
+            borderRadius: '12px',
+            p: 0
+          }
+        }}
+      >
+        <DialogTitle
+          sx={{
+            backgroundColor: '#282C34',
+            color: 'white',
+            borderBottom: '1px solid rgba(255,255,255,0.1)',
+            fontWeight: 600,
+            fontSize: '1.25rem'
+          }}
+        >
+          Editar Ticket
+        </DialogTitle>
+        <DialogContent
+          sx={{
+            backgroundColor: '#282C34'
+          }}
+        >
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 2,
+              mt: 2
+            }}
           >
-            <MenuItem value={1}>Pendiente</MenuItem>
-            <MenuItem value={2}>En Progreso</MenuItem>
-            <MenuItem value={3}>Hecho</MenuItem>
-            <MenuItem value={4}>En Espera</MenuItem>
-            <MenuItem value={5}>Cancelado</MenuItem>
-          </TextField>
+            <TextField
+              fullWidth
+              label="Título"
+              value={editForm.title}
+              onChange={(e) => setEditForm((prev) => ({ ...prev, title: e.target.value }))}
+              {...textFieldProps}
+            />
+            <TextField
+              fullWidth
+              label="Código del Ticket"
+              value={editForm.ticket}
+              onChange={(e) => setEditForm((prev) => ({ ...prev, ticket: e.target.value }))}
+              {...textFieldProps}
+            />
+            <TextField
+              select
+              fullWidth
+              label="Estado"
+              value={editForm.status}
+              onChange={(e) =>
+                setEditForm((prev) => ({ ...prev, status: parseInt(e.target.value) }))
+              }
+              {...textFieldProps}
+            >
+              <MenuItem value={1}>Pendiente</MenuItem>
+              <MenuItem value={2}>En Progreso</MenuItem>
+              <MenuItem value={3}>Hecho</MenuItem>
+              <MenuItem value={4}>En Espera</MenuItem>
+              <MenuItem value={5}>Cancelado</MenuItem>
+            </TextField>
+            <TextField
+              select
+              fullWidth
+              label="Prioridad"
+              value={editForm.priority}
+              onChange={(e) =>
+                setEditForm((prev) => ({ ...prev, priority: parseInt(e.target.value) }))
+              }
+              {...textFieldProps}
+            >
+              <MenuItem value={1}>Baja</MenuItem>
+              <MenuItem value={2}>Media</MenuItem>
+              <MenuItem value={3}>Alta</MenuItem>
+              <MenuItem value={4}>Urgente</MenuItem>
+            </TextField>
+            <TextField
+              select
+              fullWidth
+              label="Categoría"
+              value={editForm.category}
+              onChange={(e) =>
+                setEditForm((prev) => ({ ...prev, category: parseInt(e.target.value) }))
+              }
+              {...textFieldProps}
+            >
+              {categories.map((cat) => (
+                <MenuItem key={cat.id} value={cat.id}>
+                  {cat.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={editForm.is_meeting === 1}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({
+                      ...prev,
+                      is_meeting: e.target.checked ? 1 : 0
+                    }))
+                  }
+                />
+              }
+              label="Es reunión"
+            />
+            <Box sx={{ mt: 1 }}>
+              <RichTextEditor
+                label="Descripción"
+                value={editForm.description}
+                onChange={(value) => setEditForm((prev) => ({ ...prev, description: value }))}
+                placeholder="Describe el ticket..."
+                minHeight={140}
+                maxHeight={260}
+                debounceMs={160}
+              />
+            </Box>
+          </Box>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditDialog(false)}>Cancelar</Button>
-          <Button onClick={handleSaveEdit} variant="contained">
+        <DialogActions
+          sx={{
+            backgroundColor: '#282C34',
+            borderTop: '1px solid rgba(255,255,255,0.1)',
+            p: 2,
+            gap: 1
+          }}
+        >
+          <Button
+            onClick={() => setEditDialog(false)}
+            sx={{
+              color: 'rgba(255,255,255,0.7)',
+              '&:hover': {
+                backgroundColor: 'rgba(255,255,255,0.1)'
+              }
+            }}
+          >
+            Cancelar
+          </Button>
+          <Button
+            onClick={handleSaveEdit}
+            variant="contained"
+            className='bg-gradient-to-r from-blue-600 via-blue-700 to-emerald-600 hover:from-blue-500 hover:via-blue-600 hover:to-emerald-500'
+
+          >
             Guardar
           </Button>
         </DialogActions>

@@ -5,6 +5,7 @@ import { electronAPI } from '@electron-toolkit/preload'
 const api = {
   // APIs existentes
   getTickets: () => ipcRenderer.invoke('get-tickets'),
+  getTicketById: (id) => ipcRenderer.invoke('get-ticket-by-id', id),
   getStatusList: () => ipcRenderer.invoke('get-status-list'),
   getCategories: () => ipcRenderer.invoke('get-categories'),
   createTicket: (ticket) => ipcRenderer.invoke('create-ticket', ticket),
